@@ -68,7 +68,7 @@ export async function authMiddleware(
         maxAge: SESSION_TTL,
         secure: false,
       });
-      req.user = user as User;
+      req.user = user as Express.User;
       next();
       return;
     }
