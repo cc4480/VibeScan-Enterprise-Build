@@ -10,6 +10,7 @@ import { authenticateApiToken, type TokenUser } from "../lib/apiTokens";
 import { PROTECTED_RESOURCE_URL } from "./oauthMetadata";
 import { APP_ORIGIN } from "../lib/appOrigin";
 import { rateLimitMiddleware } from "../lib/rateLimit";
+import { mcp3GateServer } from "../lib/mcp3Gate";
 
 /**
  * Remote MCP endpoint — lets an AI editor (Claude Code, Cursor, …) scan a site
@@ -70,7 +71,7 @@ const mcpRateLimit = rateLimitMiddleware({
  * Listing tools never touches the user or the request; only calling one does.
  */
 export function buildServer(httpReq: Request, user: TokenUser): McpServer {
-  const server = new McpServer({ name: "secscan", version: "1.1.0" }, { instructions: SERVER_INSTRUCTIONS });
+  const server = mcp3GateServer(new McpServer({ name: "secscan", version: "1.1.0" }, { instructions: SERVER_INSTRUCTIONS }));
 
   registerScanTools(server, httpReq, user);
   registerAccountTools(server, httpReq, user);
