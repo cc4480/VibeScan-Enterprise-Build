@@ -1,0 +1,7 @@
+VibeScan for Atlassian
+Copyright 2026 Carlos Cuellar / WebHorizon Laredo
+
+The secret, code and configuration rules in src/engine/rules/ are adapted from VibeScan
+(https://github.com/cc4480/VibeScan-Enterprise-Build), by the same author, under the Apache License 2.0.
+They were rewritten for pull-request review: wording now refers to the code under review, and each rule
+reports only when the lines a change adds are what make it fire.

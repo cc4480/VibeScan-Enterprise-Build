@@ -1,0 +1,289 @@
+# VibeScan for Atlassian: passive security review of pull requests, in Jira and Rovo.
+# `forge register` replaces app.id with your own app's id before the first deploy.
+modules:
+  rovo:agent:
+    - key: vibescan-agent
+      name: VibeScan
+      description: Reviews a pull request's added lines for leaked secrets, injection,
+        risky CI and container settings, and unsafe dependencies, then files the
+        fixes in Jira.
+      icon: resource:assets;icons/vibescan.svg
+      prompt: resource:prompts;agent-prompt.txt
+      conversationStarters:
+        - Scan the demo pull request and explain what you find
+        - Review this pull request for security issues
+        - File Jira issues for the critical and high findings
+        - What does VibeScan check for?
+      followUpPrompt: >
+        Suggest one or two short next steps that follow from the last answer,
+        such as filing the serious findings in Jira, explaining a finding in
+        more detail, or posting the summary on the current issue.
+      actions:
+        - scan-pull-request
+        - scan-code
+        - get-scan-report
+        - list-security-rules
+        - create-jira-issues-for-findings
+        - comment-scan-on-issue
+      skills:
+        - pr-security-review
+
+  action:
+    - key: scan-pull-request
+      name: Scan a pull request
+      function: scan-pr-fn
+      actionVerb: GET
+      description: Scan a GitHub or Bitbucket Cloud pull request's added lines for
+        leaked secrets, injection, risky CI and Docker settings, and unsafe
+        dependencies. Use prUrl "demo" for a built-in example. Returns a
+        verdict, masked findings, fixes and a scanId.
+      inputs:
+        prUrl:
+          title: Pull request link
+          type: string
+          required: true
+          description: The pull request URL, for example
+            https://github.com/owner/repo/pull/12 or
+            https://bitbucket.org/workspace/repo/pull-requests/7, or the word
+            demo.
+        minSeverity:
+          title: Lowest severity to show
+          type: string
+          required: false
+          description: One of critical, high, medium, low, info. Defaults to the site
+            setting (low).
+
+    - key: scan-code
+      name: Scan code or a diff
+      function: scan-code-fn
+      actionVerb: GET
+      description: Scan code or a unified diff the user pasted. A diff is judged on
+        its added lines; plain code is judged as a new file. Use this when the
+        user pastes code or git diff output instead of a pull request link.
+      inputs:
+        code:
+          title: Code or diff
+          type: string
+          required: true
+          description: The pasted source code or unified diff, exactly as the user gave it.
+        filename:
+          title: File name
+          type: string
+          required: false
+          description: The file's path, such as src/server/routes.ts or
+            .github/workflows/ci.yml, so the right rules apply. Ignored for
+            diffs.
+        minSeverity:
+          title: Lowest severity to show
+          type: string
+          required: false
+          description: One of critical, high, medium, low, info.
+
+    - key: get-scan-report
+      name: Get a scan report
+      function: get-scan-report-fn
+      actionVerb: GET
+      description: Get the result of an earlier VibeScan scan by its scanId (or the
+        latest scan if none is given), or the full detail of one finding by its
+        number.
+      inputs:
+        scanId:
+          title: Scan id
+          type: string
+          required: false
+          description: The scanId from a scan result, or its first 8 characters. Leave
+            empty for the latest scan.
+        findingNumber:
+          title: Finding number
+          type: integer
+          required: false
+          description: The number of one finding to return in full, as listed in the scan
+            result.
+        minSeverity:
+          title: Lowest severity to show
+          type: string
+          required: false
+          description: One of critical, high, medium, low, info.
+
+    - key: list-security-rules
+      name: List security rules
+      function: list-rules-fn
+      actionVerb: GET
+      description: List the passive checks VibeScan runs, optionally filtered by a
+        word in the category or name (for example secrets, CI/CD, injection,
+        supply chain).
+      inputs:
+        category:
+          title: Filter
+          type: string
+          required: false
+          description: A word to filter rules by category or name.
+        source:
+          title: Kind of rule
+          type: string
+          required: false
+          description: One of secret, code, config, dependency.
+
+    - key: create-jira-issues-for-findings
+      name: Create Jira issues for findings
+      function: create-jira-issues-fn
+      actionVerb: CREATE
+      description: Create one Jira issue (Bug, or Task) per scan finding at or above a
+        severity, with masked evidence and the fix, linked to the pull request.
+        Never files a finding twice. Use only after the user agrees and names
+        the project.
+      inputs:
+        scanId:
+          title: Scan id
+          type: string
+          required: false
+          description: The scanId of the scan to file. Leave empty for the latest scan.
+        projectKey:
+          title: Jira project key
+          type: string
+          required: false
+          description: The key of the Jira project for the issues, such as SEC. Defaults
+            to the project the user is looking at.
+        minSeverity:
+          title: Lowest severity to file
+          type: string
+          required: false
+          description: One of critical, high, medium, low, info. Defaults to high.
+        maxIssues:
+          title: Most issues to create
+          type: integer
+          required: false
+          description: At most this many new issues (1 to 25, default 10).
+
+    - key: comment-scan-on-issue
+      name: Comment a scan on a Jira issue
+      function: comment-issue-fn
+      actionVerb: CREATE
+      description: Post a scan's verdict, counts and top findings as a comment on a
+        Jira issue. Only use this after the user has agreed.
+      inputs:
+        scanId:
+          title: Scan id
+          type: string
+          required: false
+          description: The scanId to summarise. Leave empty for the latest scan.
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The Jira issue key, such as SEC-12. Defaults to the issue the user
+            is looking at.
+        minSeverity:
+          title: Lowest severity to include
+          type: string
+          required: false
+          description: One of critical, high, medium, low, info.
+
+  rovo:mcp:
+    - key: vibescan-mcp
+      name: VibeScan
+      tools:
+        - scan-pull-request
+        - scan-code
+        - get-scan-report
+        - list-security-rules
+        - create-jira-issues-for-findings
+        - comment-scan-on-issue
+
+  rovo:skill:
+    - key: pr-security-review
+      source:
+        dir: skills/pr-security-review
+      dependencies:
+        tools:
+          - scan-pull-request
+          - scan-code
+          - get-scan-report
+          - list-security-rules
+          - create-jira-issues-for-findings
+          - comment-scan-on-issue
+
+  jira:globalPage:
+    - key: vibescan-dashboard
+      title: VibeScan
+      icon: resource:assets;icons/vibescan.svg
+      resource: dashboard
+      resolver:
+        function: resolver
+      render: native
+
+  jira:issuePanel:
+    - key: vibescan-issue-panel
+      title: VibeScan security review
+      icon: resource:assets;icons/vibescan.svg
+      resource: issue-panel
+      resolver:
+        function: resolver
+      render: native
+
+  jira:adminPage:
+    - key: vibescan-admin
+      title: VibeScan settings
+      icon: resource:assets;icons/vibescan.svg
+      resource: admin
+      resolver:
+        function: resolver
+      render: native
+
+  function:
+    - key: scan-pr-fn
+      handler: index.scanPullRequest
+    - key: scan-code-fn
+      handler: index.scanCode
+    - key: get-scan-report-fn
+      handler: index.getScanReport
+    - key: list-rules-fn
+      handler: index.listSecurityRules
+    - key: create-jira-issues-fn
+      handler: index.createJiraIssuesForFindings
+    - key: comment-issue-fn
+      handler: index.commentScanOnIssue
+    - key: resolver
+      handler: index.resolverHandler
+
+resources:
+  - key: dashboard
+    path: src/frontend/dashboard.tsx
+  - key: issue-panel
+    path: src/frontend/issuePanel.tsx
+  - key: admin
+    path: src/frontend/admin.tsx
+  - key: assets
+    path: assets
+  - key: prompts
+    path: prompts
+
+app:
+  id: ari:cloud:ecosystem::app/a20993ae-ff6b-4851-a0ef-3b4ed76d9254
+  runtime:
+    name: nodejs22.x
+  rovo:
+    tag: vibescan
+    description: Passive security review of GitHub and Bitbucket pull requests, with
+      fixes filed in Jira.
+    keywords:
+      - security
+      - code-review
+      - secrets
+      - sca
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+  external:
+    fetch:
+      backend:
+        - address: api.github.com
+        - address: github.com
+        - address: patch-diff.githubusercontent.com
+        - address: raw.githubusercontent.com
+        - address: api.bitbucket.org
+        - address: api.osv.dev

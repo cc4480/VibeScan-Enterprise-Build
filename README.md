@@ -311,6 +311,14 @@ Deploying without Docker: build the front end and API, point
 `node artifacts/api-server/dist/index.mjs` behind a TLS-terminating proxy.
 Never set `NODE_TLS_REJECT_UNAUTHORIZED=0` in production.
 
+## Codegeist 2026 — Forge app
+
+The Codegeist 2026 submission is [`forge-app/`](forge-app/README.md) in this
+repository: the same scanner rebuilt on Atlassian Forge as a Rovo agent with
+MCP tools, a reusable skill, and Jira pages that review pull requests where
+the work is tracked. Submission draft, judge steps and demo script:
+[`forge-app/SUBMISSION.md`](forge-app/SUBMISSION.md).
+
 ## License
 
 [Apache-2.0](LICENSE).
