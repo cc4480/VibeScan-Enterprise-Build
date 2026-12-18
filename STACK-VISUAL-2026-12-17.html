@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecScan Stack — MCP3 + CodeMode Visual · 2026-12-17</title>
+<style>
+:root{--bg:#09090b;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--txt:#e4e4e7;--dim:#a1a1aa;--red:#CF2B4D;--green:#22c55e;--sky:#38BDF8;--amber:#fbbf24}
+*{box-sizing:border-box} body{background:var(--bg);color:var(--txt);font-family:system-ui;margin:0;padding:32px;background-image:radial-gradient(circle at 88% 0,rgba(207,43,77,.25),transparent 42%),radial-gradient(circle at 0 100%,rgba(56,189,248,.16),transparent 40%)}
+.wrap{max-width:1120px;margin:auto}
+.brand{display:flex;gap:14px;align-items:center}.brand svg{width:52px;height:52px}
+.eyebrow{color:var(--sky);font-family:monospace;letter-spacing:.2em;font-size:12px;margin-top:18px}
+h1{font-size:42px;line-height:1.12;margin:8px 0 4px} h1 span{color:var(--dim);font-weight:500}
+h2{border-bottom:1px solid var(--line);padding-bottom:8px;margin-top:38px;font-size:22px}
+p,li{line-height:1.6;color:#d4d4d7;font-size:15px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.num{font-size:30px;font-weight:800}.lab{font-family:monospace;font-size:11px;color:var(--dim);letter-spacing:.08em}
+/* flow */
+.flow{display:flex;align-items:stretch;gap:0;margin-top:8px;overflow-x:auto;padding-bottom:6px}
+.node{min-width:170px;flex:1;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center;position:relative}
+.node b{display:block;font-size:15px;margin-bottom:4px}.node small{color:var(--dim);font-size:12px;line-height:1.45;display:block}
+.node.guard{border-color:rgba(207,43,77,.55);box-shadow:0 0 22px rgba(207,43,77,.18) inset}
+.node.driver{border-color:rgba(56,189,248,.5)}
+.arrow{align-self:center;font-size:22px;color:var(--sky);padding:0 6px;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--sky);margin:10px auto 0;animation:travel 2.4s linear infinite}
+@keyframes travel{0%{transform:translateX(-38px);opacity:0}25%{opacity:1}75%{opacity:1}100%{transform:translateX(38px);opacity:0}}
+/* bars */
+.bar-row{display:grid;grid-template-columns:190px 1fr 110px;gap:12px;align-items:center;margin:10px 0;font-size:13px}
+.bar-track{height:16px;background:rgba(255,255,255,.06);border-radius:8px;overflow:hidden}
+.bar-fill{height:100%;border-radius:8px;width:0;transition:width 1.4s cubic-bezier(.22,1,.36,1)}
+/* chain demo */
+.chain{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.block{flex:1;min-width:150px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:10px;font-family:monospace;font-size:11px;color:var(--dim);word-break:break-all}
+.block b{color:var(--txt);display:block;font-size:12px;margin-bottom:4px}
+.block.bad{border-color:rgba(248,113,113,.7);background:rgba(248,113,113,.08)}
+.block button{margin-top:8px;background:rgba(248,113,113,.15);color:#fca5a5;border:1px solid rgba(248,113,113,.5);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11px}
+button.cta{background:linear-gradient(90deg,#be123c,#e11d48);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;margin-top:12px}
+button.ghost{background:transparent;color:var(--sky);border:1px solid rgba(56,189,248,.5);border-radius:8px;padding:8px 14px;cursor:pointer;margin-top:12px}
+#verdict{font-family:monospace;margin-top:10px;font-size:14px}
+.ok{color:var(--green)} .bad-t{color:#f87171}
+table{border-collapse:collapse;width:100%;font-size:13.5px} th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top} th{background:rgba(255,255,255,.05)}
+code{color:#7dd3fc;font-family:monospace;font-size:12.5px}
+.small{font-size:12.5px;color:var(--dim)}
+.donut-wrap{display:flex;gap:26px;align-items:center;flex-wrap:wrap}
+.legend{font-size:13px;line-height:2}.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+@media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.bar-row{grid-template-columns:120px 1fr 84px}}
+</style></head><body><div class="wrap">
+<div class="brand"><svg viewBox="0 0 1104 1104" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SecScan RedTeam"><g transform="translate(40 32)"><rect x="56" y="56" width="912" height="912" rx="225" fill="#0B1120"/><path fill="#CF2B4D" fill-rule="evenodd" d="M512 117L917 210L917 483L512 927L107 483L107 210Z M512 242L787 295L787 480L512 795L237 480L237 295Z"/><circle cx="512" cy="481" r="101" fill="none" stroke="#38BDF8" stroke-width="22"/><g fill="#38BDF8"><rect x="501" y="342" width="22" height="103"/><rect x="501" y="517" width="22" height="103"/><rect x="373" y="470" width="103" height="22"/><rect x="548" y="470" width="103" height="22"/><circle cx="512" cy="481" r="18"/></g></g></svg>
+<div><b>SecScan <span style="color:#CF2B4D">RedTeam</span></b><div class="lab">AUTONOMOUS RED TEAM OPERATIONS</div></div></div>
+<p class="eyebrow">INTERACTIVE VISUAL · MCP3 + CODEMODE · 2026-12-17</p>
+<h1>One guard, two tools, <span>every scan fires at once</span></h1>
+<p>Superagent drives, CodeMode collapses 6,288 schemas to two tools, MCP3 guards every inner call, and SecScan/Seclayer scans run as local scripts — no upstreams.</p>
+
+<div class="stats">
+<div class="stat"><div class="num" data-count="275">0</div><div class="lab">MCP3 RUST TESTS · ALL GREEN</div></div>
+<div class="stat"><div class="num" data-count="156">0</div><div class="lab">FORGE PR RULES</div></div>
+<div class="stat"><div class="num" data-count="461">0</div><div class="lab">UNIT TESTS ACROSS THE STACK</div></div>
+<div class="stat"><div class="num" style="color:var(--sky)" data-count="1516" data-suffix="×">0</div><div class="lab">TOKEN COLLAPSE (AGENDA-MEASURED)</div></div>
+</div>
+
+<h2>The flow</h2>
+<div class="panel"><div class="flow">
+<div class="node driver"><b>Superagent</b><small>proactive driver<br>GitHub triggers → Policy → Tickets → sessions</small><div class="dot"></div></div><div class="arrow">→</div>
+<div class="node"><b>CodeMode</b><small>search + execute only<br>intermediates stay host-side · 40k handle cap</small><div class="dot"></div></div><div class="arrow">→</div>
+<div class="node guard"><b>MCP3 Guard</b><small>scopes · budgets · whole-object pins<br>schema validation · DLP · receipts</small><div class="dot"></div></div><div class="arrow">→</div>
+<div class="node"><b>RedTeam Scope Gate</b><small>verified targets only<br>active scanners held to named hosts</small><div class="dot"></div></div><div class="arrow">→</div>
+<div class="node"><b>Scans as Scripts</b><small>SecScan pipeline · Seclayer probes<br>146 PR rules · 90 local binaries</small><div class="dot"></div></div>
+</div><p class="small">Every inner call re-checked at the guard — approvals, pins, budgets, schema — before anything executes. Nothing runs unrecorded.</p></div>
+
+<h2>Token collapse</h2>
+<div class="panel" id="bars">
+<div class="bar-row"><span>Full catalog · 6,288 schemas</span><div class="bar-track"><div class="bar-fill" data-w="100" style="background:linear-gradient(90deg,#be123c,#f43f5e)"></div></div><span>≈720,294 tok</span></div>
+<div class="bar-row"><span>CodeMode search+execute</span><div class="bar-track"><div class="bar-fill" data-w="3" style="background:linear-gradient(90deg,#0284c7,#38bdf8)"></div></div><span>≈475 tok</span></div>
+<div class="bar-row"><span>DeepSeek Super codemode</span><div class="bar-track"><div class="bar-fill" data-w="6" style="background:linear-gradient(90deg,#059669,#34d399)"></div></div><span>≈940 tok*</span></div>
+<p class="small">*Super measured at 24 Playwright tools. Agenda receipts: 109 tools 14,665→139 tokens (105×); ≈720k occupancy infeasible regardless of caching.</p>
+</div>
+
+<h2>Gauntlet — try to break the chain</h2>
+<div class="panel">
+<p style="margin-top:0">Four hash-chained receipts, the MCP3 way. Tamper with one and watch verification fail — then reset.</p>
+<div class="chain" id="chain"></div>
+<div id="verdict" class="ok">chain verifies ✓</div>
+<button class="cta" id="resetBtn">Reset chain</button>
+<button class="ghost" id="verifyBtn">Re-verify</button>
+</div>
+
+<h2>Coverage</h2>
+<div class="panel"><div class="donut-wrap">
+<svg width="170" height="170" viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="15"/>
+<circle id="arcPass" cx="60" cy="60" r="48" fill="none" stroke="#22c55e" stroke-width="15" stroke-dasharray="0 302" transform="rotate(-90 60 60)" stroke-linecap="round"/>
+<circle id="arcLimit" cx="60" cy="60" r="48" fill="none" stroke="#fbbf24" stroke-width="15" stroke-dasharray="0 302" transform="rotate(-90 60 60)"/></svg>
+<div class="legend">
+<div><span class="sw" style="background:#22c55e"></span><b>119 PASS</b> — incl. novel leet/homoglyph paraphrase + role-spoof injections now denied</div>
+<div><span class="sw" style="background:#fbbf24"></span><b>4 LIMIT</b> — cue-free paraphrase · cue-free steering · same-host loopback reach · kernel/microVM tier</div>
+<div><span class="sw" style="background:#f87171"></span><b>0 FAIL</b> · receipt chain VALID · 275 Rust tests green underneath</div>
+</div></div></div>
+
+<h2>Custom tools on this stack</h2>
+<div class="panel"><table>
+<tr><th>Tool</th><th>What</th><th>Status</th></tr>
+<tr><td><code>verify_gate</code></td><td>Agent proves pins + receipt chain intact before trusting results</td><td class="ok">built</td></tr>
+<tr><td><code>secscan-live-scan</code></td><td>Whole passive pipeline as one codemode binary (canary on no args)</td><td class="ok">built</td></tr>
+<tr><td><code>verify-audit</code></td><td>Standalone audit-chain verifier, exit 0/1 for CI</td><td class="ok">built</td></tr>
+<tr><td><code>fire_all</code> · <code>delta_scan</code> · <code>evidence_pack</code></td><td>Batch all scans / report-diff / signed provenance bundle</td><td style="color:var(--amber)">designed</td></tr>
+</table></div>
+
+<p class="small">Built 2026-12-17 from verified local runs: MCP3 275 tests + gauntlet 119/123 · Forge 91 tests, 156 rules, demo locked at 21 · gateway 74 · DeepSeek Super codemode 21 binaries tests. All commits local — push/deploy on Carlos's word. Codegeist deadline: Tue Dec 22, 12:00 PM CT.</p>
+</div>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+// counters
+for(const el of $$('[data-count]')){const end=+el.dataset.count,suf=el.dataset.suffix||'';let t=0;const iv=setInterval(()=>{t+=Math.ceil(end/40);if(t>=end){t=end;clearInterval(iv)}el.textContent=t.toLocaleString()+suf},28)}
+// bars
+requestAnimationFrame(()=>setTimeout(()=>$$('.bar-fill').forEach(b=>b.style.width=b.dataset.w+'%'),250));
+// donut: 119 pass, 4 limit of 123; circumference 2*pi*48=301.6
+const C=301.6, pass=119/123, lim=4/123;
+const arcP=$('#arcPass'), arcL=$('#arcLimit');
+setTimeout(()=>{arcP.style.transition='stroke-dasharray 1.6s cubic-bezier(.22,1,.36,1)';arcP.setAttribute('stroke-dasharray',`${(pass*C).toFixed(1)} ${C}`)},300);
+setTimeout(()=>{arcL.style.transition='stroke-dasharray 1.6s cubic-bezier(.22,1,.36,1)';arcL.setAttribute('stroke-dasharray',`${(lim*C).toFixed(1)} ${C}`);arcL.setAttribute('stroke-dashoffset',-pass*C)},600);
+// receipt chain demo (real SHA-256 via WebCrypto, same formula as MCP3 receipts)
+const names=['scan_url','verify_gate','scan_diff','get_report'];
+let blocks=[];
+async function sha(s){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function buildChain(){
+  blocks=[]; let prev='0'.repeat(64);
+  for(let i=0;i<names.length;i++){const ts=1766000000000+i*1000;const hash=await sha(`${prev}|${i}|${ts}|${names[i]}`);blocks.push({i,ts,name:names[i],prev,hash});prev=hash}
+  render();
+}
+function render(){
+  $('#chain').innerHTML=blocks.map((b,i)=>`<div class="block" id="blk${i}"><b>#${b.seq??b.i} ${b.name}</b>ts ${b.ts}<br>prev ${b.prev.slice(0,12)}…<br>hash ${b.hash.slice(0,12)}…<br><button data-tamper="${i}">tamper</button></div>`).join('');
+  $$('[data-tamper]').forEach(btn=>btn.onclick=()=>{const i=+btn.dataset.tamper;blocks[i].name+=' (forged)';render();verify()});
+  verify();
+}
+async function verify(){
+  let prev='0'.repeat(64), ok=true, badAt=-1;
+  for(let i=0;i<blocks.length;i++){const b=blocks[i];const h=await sha(`${b.prev}|${b.i}|${b.ts}|${b.name}`);if(b.prev!==prev||h!==b.hash){ok=false;badAt=i;break}prev=b.hash}
+  blocks.forEach((b,i)=>{const el=document.getElementById('blk'+i);if(el)el.classList.toggle('bad',i===badAt)});
+  const v=$('#verdict');v.className=ok?'ok':'bad-t';v.textContent=ok?'chain verifies ✓':`chain BROKEN at entry #${badAt} — tamper detected, call would be denied`;
+}
+$('#resetBtn').onclick=buildChain; $('#verifyBtn').onclick=verify; buildChain();
+</script>
+</body></html>
