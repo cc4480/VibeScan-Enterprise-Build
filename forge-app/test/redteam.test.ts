@@ -178,3 +178,99 @@ describe("red-team rules ported from Seclayer probes", () => {
     expect(fired(r, "Credentials Read From the Query String")).toBe(true);
   });
 });
+
+describe("passive/runtime checks ported from Seclayer scanner", () => {
+  it("flags a weak TLS minimum version", async () => {
+    const r = await scan("src/tls.ts", ["const opts = { minVersion: 'TLSv1' };"]);
+    expect(fired(r, "Weak TLS Version")).toBe(true);
+  });
+
+  it("flags a CSP that allows unsafe-inline", async () => {
+    const r = await scan("src/app.ts", ["app.use(helmet({ contentSecurityPolicy: { directives: { scriptSrc: [\"'self'\", \"'unsafe-inline'\"] } } }));"]);
+    expect(fired(r, "Unsafe Inline")).toBe(true);
+  });
+
+  it("flags a server entry that sets no security headers", async () => {
+    const r = await scan("src/server.ts", [
+      "import express from 'express';",
+      "const app = express();",
+      "app.listen(3000);",
+    ]);
+    expect(fired(r, "No Security Headers")).toBe(true);
+    expect(fired(r, "x-powered-by")).toBe(true);
+  });
+
+  it("flags an internal service addressed over plain HTTP", async () => {
+    const r = await scan("src/config.ts", ["const USERS_URL = 'http://localhost:4001/users';"]);
+    expect(fired(r, "Plain HTTP")).toBe(true);
+  });
+
+  it("flags an SPF record that allows every sender", async () => {
+    const r = await scan("dns.tf", ['value = "v=spf1 include:_spf.google.com +all"']);
+    expect(fired(r, "SPF Record")).toBe(true);
+  });
+
+  it("flags a DMARC record left at p=none", async () => {
+    const r = await scan("dns.tf", ['value = "v=DMARC1; p=none; rua=mailto:d@x.z"']);
+    expect(fired(r, "DMARC Record")).toBe(true);
+  });
+
+  it("flags a production build that emits source maps", async () => {
+    const r = await scan("vite.config.ts", ["export default defineConfig({ build: { sourcemap: true } });"]);
+    expect(fired(r, "Source Maps")).toBe(true);
+  });
+
+  it("flags a static server that allows dotfiles", async () => {
+    const r = await scan("src/static.ts", ["app.use(express.static(dir, { dotfiles: 'allow' }));"]);
+    expect(fired(r, "Dotfiles")).toBe(true);
+  });
+
+  it("flags SameSite=None cookie without Secure", async () => {
+    const r = await scan("src/cookie.ts", ["res.cookie('sid', v, { sameSite: 'none', secure: false, httpOnly: true });"]);
+    expect(fired(r, "SameSite=None")).toBe(true);
+  });
+
+  it("flags unsigned serialised data trusted from a cookie", async () => {
+    const r = await scan("src/prefs.ts", ["const prefs = JSON.parse(req.cookies.prefs);"]);
+    expect(fired(r, "From a Cookie")).toBe(true);
+  });
+
+  it("flags an API documentation UI served by the app", async () => {
+    const r = await scan("src/docs.ts", ["app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDoc));"]);
+    expect(fired(r, "API Documentation UI")).toBe(true);
+  });
+
+  it("flags a webhook endpoint with no signature verification visible", async () => {
+    const r = await scan("src/webhook.ts", [
+      "app.post('/webhook/stripe', async (req, res) => {",
+      "  const o = await db.orders.create({ data: req.body });",
+      "  res.json({ ok: true });",
+      "});",
+    ]);
+    expect(fired(r, "No Signature Verification")).toBe(true);
+  });
+
+  it("flags a price taken from the request", async () => {
+    const r = await scan("src/pay.ts", ["await stripe.charges.create({ amount: req.body.amount, currency: 'usd' });"]);
+    expect(fired(r, "Price Tampering")).toBe(true);
+  });
+
+  it("flags user input built into the LLM system prompt", async () => {
+    const r = await scan("src/chat.ts", ["const messages = [{ role: 'system', content: 'Answer using: ' + req.query.context }];"]);
+    expect(fired(r, "System Prompt")).toBe(true);
+  });
+
+  it("flags an OTP endpoint with no rate limiting visible", async () => {
+    const r = await scan("src/auth.ts", [
+      "app.post('/auth/verify-otp', async (req, res) => {",
+      "  const ok = await checkOtp(req.body.code);",
+      "});",
+    ]);
+    expect(fired(r, "OTP or Verification")).toBe(true);
+  });
+
+  it("flags a Supabase bucket created public in SQL", async () => {
+    const r = await scan("supabase/migrations/001_buckets.sql", ["insert into storage.buckets (id, name, public) values ('exports', 'exports', true);"]);
+    expect(fired(r, "Bucket Made Public")).toBe(true);
+  });
+});

@@ -19,6 +19,13 @@ import { isCodePath, type Rule } from "./repoCodePaths";
 
 const line = (m: RegExpExecArray) => m[0].replace(/\s+/g, " ").slice(0, 110);
 
+/** Server entry-point file names, for the entry-file absence rules below. */
+const ENTRY_FILE = /(?:^|\/)(?:index|server|app|main|bootstrap)\.[cm]?[jt]sx?$/i;
+/** DNS/Terraform zone files, for the SPF/DMARC record rules below. */
+const DNS_FILE = /\.(?:tf|zone|db)$|dns|route53|cloudflare/i;
+/** Rate-limiting vocabulary, for the credential-endpoint rules below. */
+const RATE_LIMITED = /rate-?limit|throttle|slow-?down|too-many-requests|\b429\b/i;
+
 /** Broad "someone checked who is calling" vocabulary, for the absence-style rules below. */
 const AUTH_ANY =
   /\b(?:getUser|getSession|getServerSession|auth|currentUser|requireAuth|withAuth|verifyToken|verifyJwt|jwtVerify|jwt\.verify|isAuthenticated|getToken|validateRequest|requireUser|authenticate|checkAuth|session|authorization|Bearer|getAuth|requireSession|guard|protect)\b|supabase\.auth|clerk|next-auth|lucia/i;
@@ -147,7 +154,7 @@ export const RED_TEAM_RULES: Rule[] = [
     name: "Storage Bucket Made Public",
     test: (path, text) => {
       if (!/(?:bucket|acl|storage)/i.test(text)) return null;
-      const m = firstInCode(text, /\bpublic-read(?:-write)?\b|\bPublicRead\b|\ballUsers\b|makePublic\s*\(|\.public\s*\(\s*\)|acl\s*[:=]\s*(?:["']public["']|true\b)/i);
+      const m = firstInCode(text, /\bpublic-read(?:-write)?\b|\bPublicRead\b|\ballUsers\b|makePublic\s*\(|\.public\s*\(\s*\)|acl\s*[:=]\s*(?:["']public["']|true\b)|storage\.buckets[\s\S]{0,240}?\bpublic\b[^;\n]{0,80}?\btrue\b/i);
       return m ? { detail: `Code: ${line(m)}` } : null;
     },
     severity: "medium", category: "Broken Access Control", cweId: "CWE-732", cvssScore: 6.5, confidence: 70,
@@ -239,7 +246,7 @@ export const RED_TEAM_RULES: Rule[] = [
     name: "Debug or Diagnostics Endpoint Registered",
     test: (path, text) => {
       if (!isCodePath(path)) return null;
-      const m = firstInCode(text, /\.(?:get|use|all|listen)\s*\(\s*["'`](\/(?:actuator|debug|__debug__|heapdump|pprof)[^"'`]*)["'`]/i);
+      const m = firstInCode(text, /\.(?:get|use|all|listen)\s*\(\s*["'`](\/(?:actuator|debug|__debug__|heapdump|pprof|phpinfo|adminer|phpmyadmin)[^"'`]*)["'`]/i);
       return m ? { detail: `Code: ${line(m)}` } : null;
     },
     severity: "medium", category: "Security Misconfiguration", cweId: "CWE-489", cvssScore: 6.5, confidence: 60,
@@ -282,5 +289,183 @@ export const RED_TEAM_RULES: Rule[] = [
     severity: "medium", category: "Authentication", cweId: "CWE-359", cvssScore: 6.5, confidence: 70,
     description: "A password or token is read from the query string. Query strings land in access logs, proxies, browser history, Referer headers and analytics — the credential is copied everywhere the URL travels, and stays valid until rotated.",
     solution: "Send credentials in the Authorization header or a POST body over TLS, never in the URL; rotate any token that has travelled in a query string.",
+  },
+  {
+    name: "Weak TLS Version Configured",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\bminVersion\s*:\s*["'](?:TLSv1|TLSv1_?0|TLSv1_?1|SSLv3|SSLv2)["']/i) ?? firstInCode(text, /\bsecureProtocol\s*:[^;\n]{0,80}?\b(?:SSLv23|SSLv3|TLSv1)(?!_2|_3)\b/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "medium", category: "Transport Security", cweId: "CWE-327", cvssScore: 5.9, confidence: 70,
+    description: "The TLS minimum version is set below TLS 1.2 (TLS 1.0/1.1 or SSLv3). Those versions have known attacks (BEAST, POODLE-class padding oracles) and are refused by modern clients and compliance baselines. Static counterpart of Seclayer's TLS-posture checks.",
+    solution: "Require TLS 1.2 or newer (minVersion: 'TLSv1.2'); let the platform terminate TLS with current settings where possible.",
+  },
+  {
+    name: "Content-Security-Policy Allows Unsafe Inline or Eval",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /(?:contentSecurityPolicy|content-security-policy|directives|helmet\s*\()[\s\S]{0,300}?(?:unsafe-inline|unsafe-eval)/);
+      return m ? { detail: "Code: a Content-Security-Policy that allows 'unsafe-inline'/'unsafe-eval' (see this file)" } : null;
+    },
+    severity: "low", category: "Security Misconfiguration", cweId: "CWE-693", cvssScore: 3.7, confidence: 60,
+    description: "The Content-Security-Policy allows 'unsafe-inline' or 'unsafe-eval', which switches off the main protections CSP exists for: any injected script runs inline and eval'd code is permitted. Static counterpart of Seclayer's security-header checks.",
+    solution: "Use nonces or hashes for the scripts you need, drop 'unsafe-inline'/'unsafe-eval', and keep script-src to 'self' plus named origins.",
+  },
+  {
+    name: "Server Entry Sets No Security Headers",
+    test: (path, text) => {
+      if (!ENTRY_FILE.test(path) || !isCodePath(path)) return null;
+      if (!/\bexpress\s*\(\)|\bcreateServer\s*\(/.test(text)) return null;
+      if (/helmet|content-security-policy|x-frame-options|strict-transport-security|x-content-type-options|nosniff/i.test(text)) return null;
+      return { detail: "Code: server entry with no helmet/CSP/HSTS/X-Frame-Options/nosniff anywhere in this file" };
+    },
+    severity: "low", category: "Security Misconfiguration", cweId: "CWE-693", cvssScore: 3.7, confidence: 35,
+    description: "The server entry file sets none of the standard defensive headers (Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options). Seclayer tracks exactly these five headers on live sites; in code the shape is their absence. Headers may be added by a proxy/CDN this file does not show, so confirm where they are set.",
+    solution: "Add helmet (or set the headers explicitly) in the entry point: CSP, HSTS, X-Frame-Options: DENY/or SAMEORIGIN, X-Content-Type-Options: nosniff.",
+  },
+  {
+    name: "Express x-powered-by Header Not Disabled",
+    test: (path, text) => {
+      if (!ENTRY_FILE.test(path) || !isCodePath(path)) return null;
+      if (!/\bexpress\s*\(\)/.test(text) || /x-powered-by/i.test(text)) return null;
+      return { detail: "Code: express() entry with no app.disable('x-powered-by') in this file" };
+    },
+    severity: "info", category: "Security Misconfiguration", cweId: "CWE-200", cvssScore: 0, confidence: 40,
+    description: "Express sends X-Powered-By: Express by default, advertising the framework (and, in old versions, the exact release) to every scanner. Minor on its own, best removed. The setting may live in shared middleware this file does not show.",
+    solution: "app.disable('x-powered-by') at startup (helmet does this for you).",
+  },
+  {
+    name: "Internal Service Addressed Over Plain HTTP",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\bhttp:\/\/(?:localhost|127\.0\.0\.1|api\.internal|internal\.|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)(?:[:/"'][^\s"']*)?/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "low", category: "Transport Security", cweId: "CWE-319", cvssScore: 3.7, confidence: 40,
+    description: "An internal/private service address is written as plain HTTP. If this configuration reaches production, credentials and data to that service travel unencrypted and unauthenticated, and anyone on the path can impersonate it. Local development commonly uses http://localhost, so confirm this is not the production value. Static counterpart of Seclayer's HTTP-vs-HTTPS transport check.",
+    solution: "Use HTTPS for service URLs outside local development, driven by an environment variable with an https:// default.",
+  },
+  {
+    name: "SPF Record Allows Every Sender (+all)",
+    test: (path, text) => {
+      if (!DNS_FILE.test(path)) return null;
+      const m = firstInCode(text, /v=spf1[^"'\n]{0,200}?(?:\+all|\?all| all(?=\s|["']|$))/i);
+      return m ? { detail: `Record: ${line(m)}` } : null;
+    },
+    severity: "medium", category: "Email Security", cweId: "CWE-862", cvssScore: 5.3, confidence: 80,
+    description: "The SPF record ends in +all (or ?all/neutral-all), which tells receivers that ANY server on the internet may send mail as this domain. SPF then provides no protection against spoofing. DNS counterpart of Seclayer's SPF checks.",
+    solution: "End SPF with -all (hard fail) listing only your real senders, and publish a DMARC record at enforcement.",
+  },
+  {
+    name: "DMARC Record Set to Monitoring Only (p=none)",
+    test: (path, text) => {
+      if (!DNS_FILE.test(path)) return null;
+      const m = firstInCode(text, /v=DMARC1[^"'\n]{0,200}?p\s*=\s*none\b/i);
+      return m ? { detail: `Record: ${line(m)}` } : null;
+    },
+    severity: "info", category: "Email Security", cweId: "CWE-693", cvssScore: 0, confidence: 80,
+    description: "DMARC is published with p=none: reports are collected but nothing is done when mail fails authentication, so spoofed mail still reaches inboxes. p=none is a legitimate first rollout step; it becomes a finding when it stays there. DNS counterpart of Seclayer's DMARC checks.",
+    solution: "Once reports look clean, move DMARC to p=quarantine and then p=reject.",
+  },
+  {
+    name: "Production Build Emits Source Maps",
+    test: (path, text) => {
+      if (!/config|vite|webpack|rollup|esbuild|next|astro|svelte|nuxt/i.test(path)) return null;
+      const m = firstInCode(text, /\bsourcemap\s*:\s*true\b|\bsourceMap\s*:\s*true\b|\bproductionBrowserSourceMaps\s*:\s*true\b|\bdevtool\s*:\s*["'](?:eval-)?(?:cheap-)?(?:module-)?source-map["']/i);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "low", category: "Security Misconfiguration", cweId: "CWE-540", cvssScore: 3.7, confidence: 55,
+    description: "The build is configured to emit full source maps. If the bundles are deployed to a public origin, anyone can download the .map files and read your original source (comments, structure, and anything accidentally inlined). Static counterpart of Seclayer's exposed-source-map probe.",
+    solution: "Emit source maps only in CI and upload them to your error tracker privately; ship production bundles without them (or with hidden maps that are not served).",
+  },
+  {
+    name: "Static File Server Allows Dotfiles",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\bdotfiles\s*:\s*["']allow["']/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "medium", category: "Security Misconfiguration", cweId: "CWE-200", cvssScore: 5.3, confidence: 70,
+    description: "The static file server is told to serve dotfiles (dotfiles: 'allow'). That exposes .env, .git/ and other hidden files under the web root to anyone who asks — the same paths Seclayer probes for on live sites.",
+    solution: "Use dotfiles: 'deny' (the default in Express static) and keep secrets outside the served root entirely.",
+  },
+  {
+    name: "Session Cookie SameSite=None Without Secure",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /sameSite\s*:\s*["']none["'][\s\S]{0,200}?\bsecure\s*:\s*false\b|\bsecure\s*:\s*false[\s\S]{0,200}?sameSite\s*:\s*["']none["']/i);
+      return m ? { detail: "Code: a cookie configured SameSite=None with Secure turned off (see this file)" } : null;
+    },
+    severity: "medium", category: "Session Management", cweId: "CWE-1004", cvssScore: 5.3, confidence: 65,
+    description: "A cookie is set SameSite=None (sent on cross-site requests) with Secure off, so it also travels over plain HTTP. SameSite=None without Secure is both a CSRF and a transport exposure for a session cookie. Static counterpart of Seclayer's CSRF-posture check.",
+    solution: "Use SameSite=Lax/Strict for session cookies where possible; where None is required (embeds), always pair it with Secure: true.",
+  },
+  {
+    name: "Unsigned Serialised Data Trusted From a Cookie",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\b(?:JSON\.parse|deserialize|unserialize)\s*\([^;\n]{0,140}?(?:req\.cookies|cookies\s*\[|req\.headers\.cookie)/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "medium", category: "Injection", cweId: "CWE-502", cvssScore: 6.5, confidence: 60,
+    description: "A cookie value — which the client fully controls — is parsed as serialised data and trusted. Tampering with the cookie then changes server-side state or objects (the pattern Seclayer's cookie deserialisation check probes for).",
+    solution: "Sign cookies (cookie-parser secret / signed session cookie) and verify before parsing, or keep state server-side and carry only an opaque id.",
+  },
+  {
+    name: "API Documentation UI Served by the App",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /(?:swaggerUi|swaggerAPIDocs|swaggerDocs|redoc)[^;\n]{0,140}?\.(?:serve|setup)\s*\(|\bapp\.use\s*\(\s*["']\/api-docs["']|\bapp\.use\s*\(\s*["']\/swagger["']/i);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "low", category: "Security Misconfiguration", cweId: "CWE-200", cvssScore: 3.7, confidence: 60,
+    description: "Interactive API documentation (Swagger UI / /api-docs) is served by the application. Unauthenticated, it publishes your full API surface and offers a live query console to anyone. Static counterpart of Seclayer's API-schema discovery checks.",
+    solution: "Serve docs only in development, or put them behind authentication/a separate admin origin; ship the OpenAPI spec without the interactive UI in production.",
+  },
+  {
+    name: "Webhook Endpoint With No Signature Verification Visible",
+    test: (path, text) => {
+      if (!isCodePath(path) || !/webhook/i.test(text)) return null;
+      if (/(?:constructEvent|verifySignature|signature[^;\n]{0,40}verif|verif[^;\n]{0,40}signature|timingSafeEqual|svix|webhookSecret|whsec_|rawBody)/i.test(text)) return null;
+      const m = firstInCode(text, /\.(?:post|all)\s*\(\s*["'`][^"'`]*webhook[^"'`]*["'`]/i);
+      return m ? { detail: `Code: ${line(m)}; no signature verification found in this file` } : null;
+    },
+    severity: "high", category: "Authentication", cweId: "CWE-862", cvssScore: 8.1, confidence: 55,
+    description: "A webhook handler is registered with no signature verification visible in the file. Anyone can then forge events (\"payment succeeded\", \"user deleted\") with a simple POST, unless verification happens in middleware this file does not show. Static counterpart of Seclayer's webhook-signature probe.",
+    solution: "Verify the provider signature over the raw body (for example Stripe's constructEvent with the webhook secret) before acting on the payload, and reject unsigned requests.",
+  },
+  {
+    name: "Price or Total Taken From the Request (Price Tampering)",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\b(?:unitPrice|price|totalAmount|total|amount|cost)\b\s*[:=][^;\n]{0,140}?(?:req|request)\.(?:body|query)\.\w+/i);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "high", category: "Broken Access Control", cweId: "CWE-472", cvssScore: 7.5, confidence: 60,
+    description: "A price, total or charge amount comes from the request body/query. The caller sets what they pay — including 0 or a negative amount. Static counterpart of Seclayer's price-manipulation probe.",
+    solution: "Compute prices server-side from your product catalogue/price ids; treat any client-sent amount as a display hint, never the charged value.",
+  },
+  {
+    name: "User Input Built Into the LLM System Prompt",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, new RegExp(String.raw`(?:role\s*:\s*["']system["']|systemPrompt|SYSTEM_PROMPT|system\s*:\s*["'` + "`]" + String.raw`)[^;\n]{0,220}?(?:\+\s*|\$\{\s*)[^;\n]{0,140}?` + REQ + String.raw`\b`));
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "medium", category: "AI Feature Security", cweId: "CWE-1427", cvssScore: 6.5, confidence: 55,
+    description: "Request data is concatenated into the LLM system prompt (or a system-role message). System instructions are the trust boundary for the model; caller text inside them can override behaviour, exfiltrate the prompt, or unlock refused capabilities. Static counterpart of Seclayer's LLM prompt-injection probes.",
+    solution: "Keep the system prompt fixed in your code; pass user text only as user messages, and treat model output as untrusted data.",
+  },
+  {
+    name: "OTP or Verification Endpoint With No Rate Limiting Visible",
+    test: (path, text) => {
+      if (!isCodePath(path) || RATE_LIMITED.test(text)) return null;
+      const m = firstInCode(text, /\.(?:post|get|put|all)\s*\(\s*["'`][^"'`]*?(?:otp|totp|2fa|two-?factor|verify-?code|verification)[^"'`]*["'`]/i);
+      return m ? { detail: `Code: ${line(m)}; no rate limiting found in this file` } : null;
+    },
+    severity: "medium", category: "Authentication", cweId: "CWE-307", cvssScore: 5.9, confidence: 45,
+    description: "An OTP/2FA verification endpoint is added with no rate limiting, attempt counter or lockout visible in the file. A 4–8 digit code can then be brute-forced online in minutes. The counter may live in shared middleware or the store; confirm where it is. Static counterpart of Seclayer's OTP rate-limit probe.",
+    solution: "Limit attempts per code and per account (for example 5 tries, then expire and reissue), with rate limiting by IP as a backstop.",
   },
 ];
