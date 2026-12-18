@@ -38,6 +38,19 @@ nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(
   radial-gradient(800px 520px at -10% 110%,rgba(56,189,248,.14),transparent 60%)}
 .grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:72px 72px;mask-image:radial-gradient(ellipse 90% 70% at 50% 30%,#000 30%,transparent 75%)}
 .hero-in{position:relative}
+.hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:60px;align-items:center}
+@media(max-width:960px){.hero-grid{grid-template-columns:1fr;gap:36px}}
+.term{background:rgba(8,8,11,.86);border:1px solid rgba(255,255,255,.13);border-radius:16px;overflow:hidden;box-shadow:0 34px 90px rgba(0,0,0,.55),0 0 0 1px rgba(225,29,72,.07),0 24px 70px rgba(225,29,72,.10)}
+.term-bar{display:flex;align-items:center;gap:8px;padding:13px 16px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.03)}
+.term-bar i{width:11px;height:11px;border-radius:50%;flex:none}
+.term-bar span{margin-left:8px;font-family:ui-monospace,monospace;font-size:11px;color:var(--faint);letter-spacing:.08em}
+.term-body{padding:20px 20px 16px;font-family:ui-monospace,monospace;font-size:13px;line-height:1.75;min-height:238px;color:#d4d4d8}
+.term-body .cmd{color:#fff}.term-body .prompt{color:var(--sky)}
+.term-body .ok{color:var(--green)}.term-body .warn{color:var(--amber)}.term-body .dim2{color:var(--faint)}
+.caret{display:inline-block;width:8px;height:15px;background:var(--sky);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.glow-drift{position:absolute;inset:-20% -10% auto auto;width:60%;height:70%;background:radial-gradient(closest-side,rgba(225,29,72,.16),transparent);filter:blur(10px);animation:drift 14s ease-in-out infinite alternate;pointer-events:none}
+@keyframes drift{from{transform:translate(0,0)}to{transform:translate(-90px,60px)}}
 .eyebrow{font-family:ui-monospace,monospace;font-size:12px;letter-spacing:.34em;color:var(--sky);font-weight:600}
 h1{font-size:clamp(44px,7.2vw,92px);line-height:1.02;letter-spacing:-.025em;font-weight:800;margin:22px 0 22px;max-width:14ch}
 h1 .grad{background:linear-gradient(92deg,#fff 30%,#fda4af 75%,var(--red));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -134,8 +147,10 @@ footer{border-top:1px solid var(--line);margin-top:110px;padding:38px 0 46px;col
 <main id="main">
 <!-- ================= HERO ================= -->
 <header class="hero" id="top">
-  <div class="grid-bg" aria-hidden="true"></div>
+  <div class="grid-bg" aria-hidden="true"></div><div class="glow-drift" aria-hidden="true"></div>
   <div class="wrap hero-in">
+   <div class="hero-grid">
+    <div>
     <p class="eyebrow">AUTONOMOUS RED TEAM OPERATIONS · 2026-12-17</p>
     <h1>One guard. Two tools. <span class="grad">Every scan fires at once.</span></h1>
     <p class="lede">SecScan, Seclayer, and the Forge PR engine — every scan capability behind one MCP3 guard, collapsed to a two-tool CodeMode surface, driven by the DeepSeek Super agent. No upstreams. Local scripts only.</p>
@@ -143,6 +158,12 @@ footer{border-top:1px solid var(--line);margin-top:110px;padding:38px 0 46px;col
       <a class="btn btn-primary" href="#chain-sec">Break the receipt chain ↓</a>
       <a class="btn btn-ghost" href="#flow">See how it connects</a>
     </div>
+    </div>
+    <div class="term" role="img" aria-label="Terminal demo: search for scan tools, execute a program that verifies the gate then scans, guard allows with receipt chained, verdict review">
+      <div class="term-bar"><i style="background:#f87171"></i><i style="background:#fbbf24"></i><i style="background:#22c55e"></i><span>superagent — codemode session</span></div>
+      <div class="term-body" id="termBody"></div>
+    </div>
+   </div>
     <div class="hero-stats">
       <div class="hstat"><div class="num" data-count="275">0</div><div class="lab">MCP3 RUST TESTS<br>ALL GREEN</div></div>
       <div class="hstat"><div class="num" data-count="156">0</div><div class="lab">FORGE PR RULES<br>SECLAYER PORTS INCLUDED</div></div>
@@ -340,5 +361,35 @@ async function verify(){
   else{v.className='badt';v.textContent=`chain BROKEN at entry #${badAt} — tamper detected; the guard denies this call`}
 }
 $('#resetBtn').onclick=buildChain; $('#verifyBtn').onclick=verify; buildChain();
+/* hero terminal — typed demo loop */
+const termLines=[
+  {t:'$ cm_search("scan website")',c:'cmd'},
+  {t:'→ secscan__scan_url · secscan__verify_gate',c:'dim2'},
+  {t:'$ cm_execute · program',c:'cmd'},
+  {t:'  await tools.secscan__verify_gate({})',c:''},
+  {t:'  const r = await tools.secscan__scan_url({ url })',c:''},
+  {t:'GUARD allow · pin ok · schema ok · budget ok',c:'ok'},
+  {t:'receipt #1291  a3f9…c41e  chained ✓',c:'ok'},
+  {t:'verdict: REVIEW — 1 critical (masked), 2 high',c:'warn'},
+];
+const termBody=$('#termBody'), caret=document.createElement('span');
+caret.className='caret';
+async function typeTerm(){
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  for(;;){
+    termBody.innerHTML='';
+    for(const line of termLines){
+      const div=document.createElement('div');
+      if(line.c)div.className=line.c;
+      div.appendChild(caret); termBody.appendChild(div);
+      if(reduced){div.textContent=line.t;continue}
+      for(const ch of line.t){div.textContent+=ch;div.appendChild(caret);await sleep(13)}
+      await sleep(240);
+    }
+    if(reduced)return;
+    await sleep(4600);
+  }
+}
+typeTerm();
 </script>
 </body></html>
