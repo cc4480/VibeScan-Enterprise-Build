@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
  */
 
 export const MCP3_ALLOWED_TOOLS = new Set([
+  "verify_gate",
   "scan_url",
   "get_scan_status",
   "get_report",
@@ -127,6 +128,17 @@ export function appendReceipt(name: string, decision: GateDecision): string {
   if (receipts.length > 1000) receipts.shift();
   lastReceiptHash = hash;
   return hash;
+}
+
+/** Snapshot of the TOFU definition pins (tool name → definition hash). */
+export function gatePinStatus(): Record<string, string> {
+  return Object.fromEntries(pins);
+}
+
+/** The most recent gate receipts, oldest first, capped at `limit` (default 50). */
+export function gateReceipts(limit = 50): Array<Record<string, unknown>> {
+  const n = Math.max(1, Math.min(200, Math.trunc(limit) || 50));
+  return receipts.slice(-n).map((r) => ({ ...r }));
 }
 
 export function verifyReceiptChain(): boolean {

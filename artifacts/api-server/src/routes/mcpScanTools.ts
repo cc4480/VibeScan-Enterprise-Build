@@ -5,11 +5,37 @@ import { SEVERITY_ORDER, DEFAULT_PAGE, MAX_PAGE, text, FINISHED, MAX_CONCURRENT_
 import { z } from "zod";
 import { and } from "drizzle-orm";
 import { launchScan, ownScan, reportForScan, UUID } from "./appRouteRunner";
+import { gatePinStatus, gateReceipts, verifyReceiptChain } from "../lib/mcp3Gate";
 import { APP_ORIGIN } from "../lib/appOrigin";
 import { stripe } from "../lib/stripe";
 
 /** MCP tools that start a scan and read its status and report. */
 export function registerScanTools(server: McpServer, httpReq: Request, user: TokenUser): void {
+  server.registerTool(
+    "verify_gate",
+    {
+      title: "Verify the MCP3 gate",
+      description:
+        "Self-check of the MCP3 barrier guarding this server: returns the pinned definition hash per tool, " +
+        "the tail of the hash-chained gate receipt log, and whether the chain verifies end-to-end. " +
+        "Lets any agent prove — before trusting a scan result — that the guard's pins and receipts are intact.",
+      inputSchema: {
+        receipt_limit: z.number().int().min(1).max(200).optional().describe("How many recent receipts to include (default 50)"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ receipt_limit }) => {
+      const receipts = gateReceipts(receipt_limit ?? 50);
+      return text(JSON.stringify({
+        pins: gatePinStatus(),
+        receiptCount: receipts.length,
+        chainValid: verifyReceiptChain(),
+        receipts,
+      }, null, 2));
+    },
+  );
+
+
   server.registerTool(
     "scan_url",
     {
