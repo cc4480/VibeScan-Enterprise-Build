@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>SecScan Modernization Report — MCP3 + CodeMode, 2026-12-17</title><style>
+body{background:#09090b;color:#e4e4e7;font-family:system-ui;margin:0;padding:40px;background-image:radial-gradient(circle at 90% 0,rgba(207,43,77,.25),transparent 40%),radial-gradient(circle at 0 100%,rgba(56,189,248,.18),transparent 40%)}
+.card{max-width:1020px;margin:auto;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:36px}
+.brand{display:flex;gap:14px;align-items:center}.brand svg{width:52px;height:52px}
+.eyebrow{color:#38BDF8;font-family:monospace;letter-spacing:.2em} h1{font-size:40px;line-height:1.15} h1 span{color:#a1a1aa;font-weight:500}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0}.stat{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:16px}
+.num{font-size:28px;font-weight:800}.lab{font-family:monospace;font-size:11px;color:#a1a1aa}
+h2{border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin-top:34px}
+.mono{font-family:monospace;white-space:pre-wrap;color:#d4d4d8;font-size:13px;line-height:1.5}
+p,li{line-height:1.6;color:#d4d4d7;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:13.5px} th,td{border:1px solid rgba(255,255,255,.1);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:rgba(255,255,255,.05)}
+code{color:#7dd3fc;font-family:monospace;font-size:12.5px}
+.ok{color:#22c55e}.warn{color:#fbbf24}.bad{color:#f87171}
+.small{font-size:12.5px;color:#a1a1aa}
+</style></head><body><div class="card">
+<div class="brand"><svg viewBox="0 0 1104 1104" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SecScan RedTeam"><g transform="translate(40 32)"><rect x="56" y="56" width="912" height="912" rx="225" fill="#0B1120"/><path fill="#CF2B4D" fill-rule="evenodd" d="M512 117L917 210L917 483L512 927L107 483L107 210Z M512 242L787 295L787 480L512 795L237 480L237 295Z"/><circle cx="512" cy="481" r="101" fill="none" stroke="#38BDF8" stroke-width="22"/><g fill="#38BDF8"><rect x="501" y="342" width="22" height="103"/><rect x="501" y="517" width="22" height="103"/><rect x="373" y="470" width="103" height="22"/><rect x="548" y="470" width="103" height="22"/><circle cx="512" cy="481" r="18"/></g></g></svg>
+<div><b>SecScan <span style="color:#CF2B4D">RedTeam</span></b><div class="lab">AUTONOMOUS RED TEAM OPERATIONS</div></div></div>
+<p class="eyebrow">REPORT · MCP3 + CODEMODE MODERNIZATION · 2026-12-17</p>
+<h1>One guard, two tools, every scan <span>— MCP3 secures it, CodeMode collapses it</span></h1>
+<div class="stats">
+<div class="stat"><div class="num">146</div><div class="lab">FORGE PR RULES (WAS 108)</div></div>
+<div class="stat"><div class="num">273</div><div class="lab">MCP3 RUST TESTS GREEN</div></div>
+<div class="stat"><div class="num" style="color:#22c55e">117/121</div><div class="lab">GAUNTLET PASS · 4 LIMIT · 0 FAIL</div></div>
+<div class="stat"><div class="num" style="color:#38BDF8">1,516×</div><div class="lab">TOKEN COLLAPSE (AGENDA-MEASURED*)</div></div>
+</div>
+
+<h2>Verdict</h2>
+<p>The architecture Carlos described is now implemented and committed in all four codebases: <b>scans are codemode scripts/tools fired all at once behind a 2-tool surface; MCP3 is the barrier</b> (allowlist, whole-definition pinning, call-time schema validation, budgets, DPoP/markers, write-ahead hash-chained receipts) in front of every inner call. Nothing is pushed or deployed yet — every commit below is local, awaiting Carlos's go.</p>
+
+<h2>Architecture</h2>
+<div class="mono">agent ──search/execute (2 tools, ≈475 tok)──▶ CodeMode gateway (best-dsh nextgen :8092)
+        │  intermediate results stay host-side; 40k handle cap
+        ▼
+   MCP3 guard (Rust proxy / SecScan mcp3Gate)
+   scopes · budgets · whole-object pins · schema validation · DLP · receipts
+        ▼
+   upstreams: SecScan MCP (live URL scans) · Seclayer MCP (red-team)
+              Forge rovo:mcp (PR scans) · local binaries (codemode-binary)</div>
+<p class="small">* Token figures from the 2026-12-17 agenda's measured receipts: full catalog 6,288 schemas ≈720,294 tokens/request vs search+execute ≈475. Not re-measured in this session; tokenizer undisclosed there. The collapse itself is structural: two fixed schemas in context, catalog fetched server-side on search.</p>
+
+<h2>What shipped, per repo</h2>
+<table>
+<tr><th>Repo</th><th>Change</th><th>Verified</th></tr>
+<tr><td><code>cc4480/MCP3</code> (Rust)<br><code>c4b52e9</code></td>
+<td>Whole-object pinning (<code>tool_sha256</code> over title/annotations/outputSchema/_meta; v1 locks keep desc/schema guarantee) · call-time schema validation (<code>validate_call_args</code>, <code>deny_pinned</code>) · dead-upstream test fix (bound-then-dropped ephemeral port; sandbox listens on 127.0.0.1:1)</td>
+<td>Full workspace <b>273 green</b> (proxy 87, runtime 115+20) · gauntlet <b>117/121 PASS, 4 LIMIT, 0 FAIL</b>, chain VALID</td></tr>
+<tr><td><code>cc4480/codemode-binary</code><br><code>6f8c5a1</code> <code>0faebfd</code> <code>487acfd</code></td>
+<td>Env scrubbing (no server secrets to children) · sha256 pinning per manifest entry · write-ahead hash-chained audit, fail-closed · argv caps · <code>secscan-live-scan</code> wrapper (whole passive pipeline as one binary) · standalone <code>verify-audit</code></td>
+<td>Smoke phases 1+2 pass: env leak absent, pin mismatch refused, audit chain links, tamper caught (exit 1)</td></tr>
+<tr><td><code>cc4480/VibeScan-Enterprise-Build</code><br>branch <code>codegeist/forge-app</code></td>
+<td>Forge app integrated as <code>forge-app/</code> (Rovo agent + 6 actions + rovo:mcp + skill + Jira UI) · <b>38 Seclayer scans ported</b> (red-team/aggressive + passive) → <b>146 rules</b> · SecScan gate pins upgraded to whole-definition · <code>verify_gate</code> MCP tool · false-positive guard tests</td>
+<td>81 Forge tests pass (+1 live OSV vs real GHSA), demo exactly 21 findings, typecheck clean, <code>forge lint</code> clean · gate verified by direct execution (full vitest needs workspace install)</td></tr>
+<tr><td><code>best-dsh</code> (live gateway)<br><code>a5df3469</code></td>
+<td>Batch stops at first approval pause (no fan-out through gated calls) · call-time refusal of tools absent from synced catalog · write-ahead hash-chained audit hook, aborts fail-closed</td>
+<td><b>74 tests pass</b>, package typecheck clean, README updated — codemode files only</td></tr>
+</table>
+
+<h2>Custom tools (MCP3-native, built vs designed)</h2>
+<table>
+<tr><th>Tool</th><th>What</th><th>Status</th></tr>
+<tr><td><code>verify_gate</code></td><td>Agent proves the guard intact (pins + receipt tail + chain validity) before trusting results</td><td class="ok">built</td></tr>
+<tr><td><code>verify-audit</code></td><td>Standalone audit-chain verifier for CI/in-session use</td><td class="ok">built</td></tr>
+<tr><td><code>secscan-live-scan</code></td><td>Whole passive pipeline as one codemode binary; known-good set = false-positive canary</td><td class="ok">built</td></tr>
+<tr><td><code>fire_all</code></td><td>One execute: URL scan + PR diff scan + OSV, one merged verdict</td><td class="warn">designed</td></tr>
+<tr><td><code>delta_scan</code></td><td>Report-vs-report diff; only new findings (live-site changed-lines analogue)</td><td class="warn">designed</td></tr>
+<tr><td><code>evidence_pack</code></td><td>Signed scan bundle (report + receipts + pins), verifiable offline</td><td class="warn">designed</td></tr>
+<tr><td><code>replay_scan</code> / <code>drift_watch</code> / <code>canary_gate</code></td><td>Durable resume · scheduled lock-drift check · canary as CI gate</td><td class="warn">designed</td></tr>
+</table>
+<p class="small">Full catalog with rationale: <code>codemode-binary/docs/custom-tools.md</code>. Design rule: expose suites, not schemas — per-check tools would re-inflate the catalog CodeMode collapses.</p>
+
+<h2>Codegeist 2026 (Forge submission) status</h2>
+<ul>
+<li>App registered (<code>ari:cloud:ecosystem::app/a20993ae-…</code>), <code>app.rovo</code> accepted by Forge CLI 16.2.0 lint, 146 rules / 81 tests green, demo locked at 21 findings.</li>
+<li>Categories: <b>Apps for Software Teams</b>; bonuses <b>Best Agents</b> + <b>Best app with Atlassian MCP</b> (Marketplace bonus deliberately skipped — Marketplace submission blocks the judge install link).</li>
+<li><span class="bad">Remaining before Tue Dec 22, 12:00 PM CT:</span> production deploy → Sharing install link → clean-site install test → Public YouTube video (&lt;5 min, showing a real public PR) → Devpost submission.</li>
+</ul>
+
+<h2>Honest caveats</h2>
+<ul>
+<li><b>Nothing pushed.</b> MCP3, codemode-binary, Enterprise branch, and the best-dsh codemode commit are all local-only.</li>
+<li><b>Live wiring run pending:</b> start :8092 gateway + MCP3 proxy fronting SecScan MCP, generate <code>mcp3.lock</code> from live <code>tools/list</code>, fire one real codemode turn end-to-end. Needs the Enterprise repo installed (<code>pnpm install</code>) — this clone has no node_modules, so its full vitest suite was not run; the gate module was verified by direct execution.</li>
+<li><b>best-dsh incident (recovered):</b> the first codemode commit swept in 65 previously-staged brand/icon files. It was rebuilt as a codemode-only commit and those files restored to their exact staged content from git reflog — but any <i>unstaged</i> edits layered on those files at the time may have been lost. Carlos's next brand commit (<code>6f64fa04</code>) is intact on top.</li>
+<li><b>Gauntlet 4 LIMITs</b> are documented honest non-passes (e.g. semantic injection with no imperative cue; marker-ignoring upstream needs network isolation) — never counted as passes.</li>
+<li>Remaining agenda items: durable pause/replay, ptc-runtime sandbox (C1) verification, Super Anything wiring, named-tokenizer re-measurement.</li>
+</ul>
+
+<h2>Commit index (local)</h2>
+<div class="mono">MCP3            c4b52e9  whole-object pinning + schema validation + test fix
+codemode-binary 6f8c5a1  env scrub / sha pin / write-ahead audit
+                0faebfd  secscan-live-scan wrapper
+                487acfd  verify-audit + custom-tools catalog
+Enterprise      bebc7b7  forge-app integration + register + app.rovo
+                958787f  false-positive guard tests (41)
+                afe8560  +22 Seclayer red-team rules (130)
+                25b7a2d  +16 passive/runtime rules (146)
+                168ba12  gate whole-definition pins
+                73634fe  verify_gate tool
+best-dsh        a5df3469 codemode: pause-stop batch + catalog check + audit</div>
+<p class="small">Report generated 2026-12-17 from verified local runs in each repo. Token-collapse figures are the agenda's measured receipts, flagged as such.</p>
+</div></body></html>
