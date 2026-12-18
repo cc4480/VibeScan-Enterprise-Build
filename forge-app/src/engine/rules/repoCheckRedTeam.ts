@@ -468,4 +468,124 @@ export const RED_TEAM_RULES: Rule[] = [
     description: "An OTP/2FA verification endpoint is added with no rate limiting, attempt counter or lockout visible in the file. A 4–8 digit code can then be brute-forced online in minutes. The counter may live in shared middleware or the store; confirm where it is. Static counterpart of Seclayer's OTP rate-limit probe.",
     solution: "Limit attempts per code and per account (for example 5 tries, then expire and reissue), with rate limiting by IP as a backstop.",
   },
+  {
+    name: "GraphQL Server With No Depth or Cost Limit Visible",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      if (!/\b(?:ApolloServer|graphqlHTTP|createYoga|buildSchema|makeExecutableSchema)\s*\(/.test(text)) return null;
+      if (/(?:depthLimit|complexityLimit|queryComplexity|costLimit|maxCost|graphql-depth-limit|graphql-query-complexity|validationRules)/i.test(text)) return null;
+      const m = firstInCode(text, /\b(?:ApolloServer|graphqlHTTP|createYoga)\s*\(/);
+      return m ? { detail: `Code: ${line(m)}; no depth/cost limit found in this file` } : null;
+    },
+    severity: "medium", category: "Security Misconfiguration", cweId: "CWE-400", cvssScore: 6.5, confidence: 45,
+    description: "A GraphQL server is constructed with no query-depth or cost/complexity limit visible in the file. One request can then alias a field hundreds of times or nest resolvers until the server spends unbounded work answering it (query-cost denial of service). The limit may live in shared server setup this file does not show, so confirm where it is. Static counterpart of Seclayer's GraphQL query-cost probe.",
+    solution: "Add a depth limit and a cost/complexity budget (for example graphql-depth-limit / graphql-query-complexity, or Apollo validation rules), and reject queries over budget.",
+  },
+  {
+    name: "GraphQL Batched Requests Enabled",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\ballowBatchedHttpRequests\s*:\s*true\b/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "low", category: "Security Misconfiguration", cweId: "CWE-400", cvssScore: 3.7, confidence: 60,
+    description: "Batched GraphQL requests are enabled: one HTTP request can carry hundreds of operations, multiplying the work (and any per-request rate limiting) by the batch size. Static counterpart of Seclayer's GraphQL cost checks.",
+    solution: "Leave batched requests off unless a client needs them; if enabled, count every operation in the batch against rate and cost limits.",
+  },
+  {
+    name: "Locale Path Skips Authentication",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /(?:locale|i18n|intl|lang)[\s\S]{0,260}?(?:startsWith|includes|match)\s*\([\s\S]{0,260}?(?:NextResponse\.next|return\s+next\s*\(|skip|bypass)/i);
+      return m ? { detail: "Code: a locale/i18n path check gate that lets the request through (see this file)" } : null;
+    },
+    severity: "medium", category: "Broken Access Control", cweId: "CWE-862", cvssScore: 6.5, confidence: 35,
+    description: "Authentication appears to be skipped for paths matching a locale prefix. If the skip is broader than intended (a locale segment an attacker can prefix to a protected path), protected pages become public. The scanner cannot see the whole middleware chain, so confirm the skip still ends at a login check for protected routes. Static counterpart of Seclayer's locale-route auth-bypass probe.",
+    solution: "Scope any locale shortcut to public pages only, and run the auth check for everything else regardless of path prefix.",
+  },
+  {
+    name: "Cookie-Authenticated POST With No CSRF Defence Visible",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      if (!/\breq\.cookies\b|request\.cookies\b|cookies\(\)/.test(text)) return null;
+      if (/\b(?:csrf|xsrf)\b|checkOrigin|origin\s*===|referer|sec-fetch-site/i.test(text)) return null;
+      const m = firstInCode(text, /\.(?:post|put|patch|delete)\s*\(\s*["'`][^"'`]+["'`][\s\S]{0,400}?\.\s*(?:save|create|insert|update|delete|remove|upsert)\s*\(/);
+      return m ? { detail: "Code: a cookie-using mutating route with no CSRF token/origin check found in this file" } : null;
+    },
+    severity: "medium", category: "Authentication", cweId: "CWE-352", cvssScore: 6.5, confidence: 35,
+    description: "A state-changing route reads cookie authentication and writes data, with no CSRF token, Origin/Referer or Fetch-Metadata check visible in the file. A malicious page can then submit the form from a logged-in browser (CSRF). Bearer-token APIs are not CSRF-able this way, and a framework-wide CSRF middleware may exist elsewhere — confirm where the defence lives. Static counterpart of Seclayer's CSRF-posture check.",
+    solution: "Require a CSRF token (or strict Origin/Sec-Fetch-Site validation) on cookie-authenticated mutations, and prefer SameSite=Lax/Strict session cookies.",
+  },
+  {
+    name: "Content-Security-Policy Wildcard Origin",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /(?:defaultSrc|scriptSrc|connectSrc|imgSrc|styleSrc|fontSrc|frameSrc)\s*:\s*\[([^\]]{0,200})\]/g) ?? null;
+      if (!m) return null;
+      for (const hit of text.matchAll(/(?:defaultSrc|scriptSrc|connectSrc|imgSrc|styleSrc|fontSrc|frameSrc)\s*:\s*\[([^\]]{0,200})\]/g)) {
+        if (/(?:^|[\s,])(?:["']\*["']|\*)/.test(hit[1]!)) {
+          return { detail: `Code: directive allows any origin: ${hit[0].replace(/\s+/g, " ").slice(0, 100)}` };
+        }
+      }
+      return null;
+    },
+    severity: "medium", category: "Security Misconfiguration", cweId: "CWE-693", cvssScore: 5.3, confidence: 65,
+    description: "A Content-Security-Policy directive (default/script/connect/…) allows the wildcard origin '*', which lets any site's scripts or connections satisfy the policy — the directive stops restricting anything. Deeper counterpart of Seclayer's served-CSP analysis, in config form.",
+    solution: "Replace '*' with 'self' plus the exact origins the app needs; keep script-src narrowest of all.",
+  },
+  {
+    name: "JWT kid Header Used to Load the Verification Key",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /(?:readFile|readFileSync|createReadStream|fetch|import)\s*\([\s\S]{0,180}?(?:header|headers)\.kid\b/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "high", category: "Authentication", cweId: "CWE-347", cvssScore: 8.1, confidence: 60,
+    description: "The JWT `kid` header — attacker-controlled, inside the unverified token — is used to choose the file or URL the verification key is loaded from. A crafted kid (path traversal, or an attacker-hosted JWKS URL) steers verification onto attacker-chosen key material (JWT kid injection).",
+    solution: "Map kid values through a fixed allow-list to keys you hold; never let the token name a filesystem path or URL directly.",
+  },
+  {
+    name: "Browser Redirect to an Address From the Page URL",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\blocation\.(?:href|assign|replace)\s*=\s*[^;\n]{0,160}?(?:searchParams|URLSearchParams|location\.search|location\.hash|URLSearchParams\s*\([^)]*\)\.get)/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "medium", category: "Injection", cweId: "CWE-601", cvssScore: 6.1, confidence: 60,
+    description: "Browser code redirects to an address taken from the page URL (a ?next=/?returnUrl= parameter or the hash). A crafted link on your domain then bounces victims to a phishing page under your domain's trust (DOM open redirect). Client-side counterpart of the server redirect rule and Seclayer's open-redirect probe.",
+    solution: "Redirect only to relative paths starting with a single '/', or to an allow-list of hosts; reject protocol-relative and absolute URLs from parameters.",
+  },
+  {
+    name: "CORS Allows Any Origin",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\borigin\s*:\s*["']\*["']/);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "info", category: "Security Misconfiguration", cweId: "CWE-942", cvssScore: 0, confidence: 40,
+    description: "CORS is configured to allow any origin ('*'). For a public read-only API that is a deliberate, reasonable choice; anywhere credentials, cookies or non-public data are involved it lets any website read responses with a victim's browser. Shown as information: confirm the API is meant to be world-readable.",
+    solution: "Keep '*' only for genuinely public endpoints; otherwise name the allow-listed origins (required whenever credentials are allowed).",
+  },
+  {
+    name: "HTTP Method Override Enabled",
+    test: (path, text) => {
+      if (!isCodePath(path)) return null;
+      const m = firstInCode(text, /\bmethod-?override\s*\(/i);
+      return m ? { detail: `Code: ${line(m)}` } : null;
+    },
+    severity: "low", category: "Security Misconfiguration", cweId: "CWE-650", cvssScore: 3.7, confidence: 55,
+    description: "HTTP method override is enabled (a _method parameter or X-HTTP-Method-Override header rewrites GETs into PUT/DELETE etc.). A cross-site GET — a link, an <img> — can then reach state-changing handlers that CSRF assumptions say GETs never touch.",
+    solution: "Drop method override (modern clients send the real method), or require the override only on authenticated non-GET flows with CSRF protection.",
+  },
+  {
+    name: "Password-Reset Endpoint With No Rate Limiting Visible",
+    test: (path, text) => {
+      if (!isCodePath(path) || RATE_LIMITED.test(text)) return null;
+      const m = firstInCode(text, /\.(?:post|get|put|all)\s*\(\s*["'`][^"'`]*?(?:forgot|reset-?password|password-?reset|reset-?link)[^"'`]*["'`]/i);
+      return m ? { detail: `Code: ${line(m)}; no rate limiting found in this file` } : null;
+    },
+    severity: "low", category: "Authentication", cweId: "CWE-307", cvssScore: 3.7, confidence: 40,
+    description: "A password-reset/forgot-password endpoint is added with no rate limiting visible in the file. Unthrottled, it becomes a mail-bomb and account-enumeration oracle, and reset tokens can be sprayed. The limiter may live in shared middleware this file does not show, so confirm where it is. Static counterpart of Seclayer's auth-rate-limit probes.",
+    solution: "Rate-limit reset requests per account and per IP, return identical responses whether the account exists or not, and expire reset tokens quickly.",
+  },
 ];

@@ -20,7 +20,7 @@ code{color:#7dd3fc;font-family:monospace;font-size:12.5px}
 <p class="eyebrow">REPORT · MCP3 + CODEMODE MODERNIZATION · 2026-12-17</p>
 <h1>One guard, two tools, every scan <span>— MCP3 secures it, CodeMode collapses it</span></h1>
 <div class="stats">
-<div class="stat"><div class="num">146</div><div class="lab">FORGE PR RULES (WAS 108)</div></div>
+<div class="stat"><div class="num">156</div><div class="lab">FORGE PR RULES (WAS 108)</div></div>
 <div class="stat"><div class="num">273</div><div class="lab">MCP3 RUST TESTS GREEN</div></div>
 <div class="stat"><div class="num" style="color:#22c55e">117/121</div><div class="lab">GAUNTLET PASS · 4 LIMIT · 0 FAIL</div></div>
 <div class="stat"><div class="num" style="color:#38BDF8">1,516×</div><div class="lab">TOKEN COLLAPSE (AGENDA-MEASURED*)</div></div>
@@ -50,8 +50,8 @@ code{color:#7dd3fc;font-family:monospace;font-size:12.5px}
 <td>Env scrubbing (no server secrets to children) · sha256 pinning per manifest entry · write-ahead hash-chained audit, fail-closed · argv caps · <code>secscan-live-scan</code> wrapper (whole passive pipeline as one binary) · standalone <code>verify-audit</code></td>
 <td>Smoke phases 1+2 pass: env leak absent, pin mismatch refused, audit chain links, tamper caught (exit 1)</td></tr>
 <tr><td><code>cc4480/VibeScan-Enterprise-Build</code><br>branch <code>codegeist/forge-app</code></td>
-<td>Forge app integrated as <code>forge-app/</code> (Rovo agent + 6 actions + rovo:mcp + skill + Jira UI) · <b>38 Seclayer scans ported</b> (red-team/aggressive + passive) → <b>146 rules</b> · SecScan gate pins upgraded to whole-definition · <code>verify_gate</code> MCP tool · false-positive guard tests</td>
-<td>81 Forge tests pass (+1 live OSV vs real GHSA), demo exactly 21 findings, typecheck clean, <code>forge lint</code> clean · gate verified by direct execution (full vitest needs workspace install)</td></tr>
+<td>Forge app integrated as <code>forge-app/</code> (Rovo agent + 6 actions + rovo:mcp + skill + Jira UI) · <b>38 Seclayer scans ported</b> (red-team/aggressive + passive) → <b>156 rules</b> · SecScan gate pins upgraded to whole-definition · <code>verify_gate</code> MCP tool · false-positive guard tests</td>
+<td>91 Forge tests pass (+1 live OSV vs real GHSA), demo exactly 21 findings, typecheck clean, <code>forge lint</code> clean · gate verified by direct execution (full vitest needs workspace install)</td></tr>
 <tr><td><code>best-dsh</code> (live gateway)<br><code>a5df3469</code></td>
 <td>Batch stops at first approval pause (no fan-out through gated calls) · call-time refusal of tools absent from synced catalog · write-ahead hash-chained audit hook, aborts fail-closed</td>
 <td><b>74 tests pass</b>, package typecheck clean, README updated — codemode files only</td></tr>
@@ -72,7 +72,7 @@ code{color:#7dd3fc;font-family:monospace;font-size:12.5px}
 
 <h2>Codegeist 2026 (Forge submission) status</h2>
 <ul>
-<li>App registered (<code>ari:cloud:ecosystem::app/a20993ae-…</code>), <code>app.rovo</code> accepted by Forge CLI 16.2.0 lint, 146 rules / 81 tests green, demo locked at 21 findings.</li>
+<li>App registered (<code>ari:cloud:ecosystem::app/a20993ae-…</code>), <code>app.rovo</code> accepted by Forge CLI 16.2.0 lint, 156 rules / 91 tests green, demo locked at 21 findings.</li>
 <li>Categories: <b>Apps for Software Teams</b>; bonuses <b>Best Agents</b> + <b>Best app with Atlassian MCP</b> (Marketplace bonus deliberately skipped — Marketplace submission blocks the judge install link).</li>
 <li><span class="bad">Remaining before Tue Dec 22, 12:00 PM CT:</span> production deploy → Sharing install link → clean-site install test → Public YouTube video (&lt;5 min, showing a real public PR) → Devpost submission.</li>
 </ul>

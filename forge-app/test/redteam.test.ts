@@ -274,3 +274,74 @@ describe("passive/runtime checks ported from Seclayer scanner", () => {
     expect(fired(r, "Bucket Made Public")).toBe(true);
   });
 });
+
+describe("expanded coverage (batch 3 gaps)", () => {
+  it("flags a GraphQL server with no depth/cost limit visible", async () => {
+    const r = await scan("src/graphql.ts", [
+      "import { ApolloServer } from '@apollo/server';",
+      "const server = new ApolloServer({ typeDefs, resolvers });",
+    ]);
+    expect(fired(r, "Depth or Cost")).toBe(true);
+  });
+
+  it("flags GraphQL batched requests enabled", async () => {
+    const r = await scan("src/graphql.ts", ["const server = new ApolloServer({ typeDefs, allowBatchedHttpRequests: true });"]);
+    expect(fired(r, "Batched Requests")).toBe(true);
+  });
+
+  it("flags a locale path that skips authentication", async () => {
+    const r = await scan("src/middleware.ts", [
+      "export function middleware(req) {",
+      "  const isLocalePath = req.nextUrl.pathname.startsWith('/en');",
+      "  if (isLocalePath) return NextResponse.next();",
+      "  return requireLogin(req);",
+      "}",
+    ]);
+    expect(fired(r, "Locale Path Skips")).toBe(true);
+  });
+
+  it("flags a cookie-authenticated POST with no CSRF defence visible", async () => {
+    const r = await scan("src/routes/profile.ts", [
+      "app.post('/profile', async (req, res) => {",
+      "  const sid = req.cookies.session;",
+      "  const user = await db.users.update({ where: { session: sid }, data: req.body });",
+      "  res.json(user);",
+      "});",
+    ]);
+    expect(fired(r, "No CSRF Defence")).toBe(true);
+  });
+
+  it("flags a CSP wildcard origin directive", async () => {
+    const r = await scan("src/helmet.ts", ["app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: [\"'self'\", \"*\"] } } }));"]);
+    expect(fired(r, "Wildcard Origin")).toBe(true);
+  });
+
+  it("flags a JWT kid header used to load the verification key", async () => {
+    const r = await scan("src/auth.ts", ["const key = await fs.readFile(jwt.decode(token, { complete: true }).header.kid, 'utf8');"]);
+    expect(fired(r, "kid Header")).toBe(true);
+  });
+
+  it("flags a browser redirect to an address from the page URL", async () => {
+    const r = await scan("src/go.ts", ["location.href = new URLSearchParams(location.search).get('next');"]);
+    expect(fired(r, "Browser Redirect")).toBe(true);
+  });
+
+  it("flags CORS allowing any origin", async () => {
+    const r = await scan("src/cors.ts", ["app.use(cors({ origin: '*', methods: ['GET'] }));"]);
+    expect(fired(r, "CORS Allows Any Origin")).toBe(true);
+  });
+
+  it("flags HTTP method override enabled", async () => {
+    const r = await scan("src/app.ts", ["app.use(methodOverride('_method'));"]);
+    expect(fired(r, "Method Override Enabled")).toBe(true);
+  });
+
+  it("flags a password-reset endpoint with no rate limiting visible", async () => {
+    const r = await scan("src/auth.ts", [
+      "app.post('/auth/forgot-password', async (req, res) => {",
+      "  await sendResetEmail(req.body.email);",
+      "});",
+    ]);
+    expect(fired(r, "Password-Reset Endpoint")).toBe(true);
+  });
+});

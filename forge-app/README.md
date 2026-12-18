@@ -9,12 +9,12 @@ AI coding tools write a lot of code fast, and the riskiest lines tend to slip th
 - **Rovo skill** – an open `SKILL.md` that teaches any Rovo agent how to run a pull-request security review with these tools.
 - **Jira pages** – a VibeScan page (Apps → VibeScan) to scan a link or pasted diff, see history and browse the rules; a panel on every issue that finds pull-request links on the issue and scans them; an admin page for tokens and defaults.
 
-## What it checks (146 passive rules)
+## What it checks (156 passive rules)
 
 | Kind | Rules | Examples |
 | --- | --- | --- |
 | Secrets | 64 | Stripe, AWS, GitHub, Slack, OpenAI, Anthropic, Google, Atlassian, Supabase service-role keys, database URLs with passwords, private keys, signed JWTs, generic `password=` with high-entropy values |
-| Code | 57 | SQL/NoSQL/LDAP injection, OS commands built from request data, path traversal, open redirects, SSRF, reflected/DOM XSS sinks, SSTI, XXE, CRLF/header injection, host-header trust, unsafe deserialisation, prototype pollution, ReDoS, `eval` on input, hardcoded JWT secrets, `alg: none`, unverified JWT decode for authorisation, `Math.random()` for secrets, MD5 passwords, weak cryptography, insecure cookies, CORS with credentials, mass assignment, BOLA-shaped fetches, unauthenticated user listings, GET routes that mutate, login routes with no rate limiting visible, credentials in the query string, debug endpoints, server secrets behind `VITE_`/`NEXT_PUBLIC_` |
+| Code | 67 | SQL/NoSQL/LDAP injection, OS commands built from request data, path traversal, open redirects, SSRF, reflected/DOM XSS sinks, SSTI, XXE, CRLF/header injection, host-header trust, unsafe deserialisation, prototype pollution, ReDoS, `eval` on input, hardcoded JWT secrets, `alg: none`, unverified JWT decode for authorisation, `Math.random()` for secrets, MD5 passwords, weak cryptography, insecure cookies, CORS with credentials, mass assignment, BOLA-shaped fetches, unauthenticated user listings, GET routes that mutate, login routes with no rate limiting visible, credentials in the query string, debug endpoints, GraphQL depth/cost limits and batched requests, locale-path auth bypass, cookie-auth CSRF, wildcard CSP/CORS origins, JWT `kid` key loading, browser open redirects, HTTP method override, password-reset rate limiting, server secrets behind `VITE_`/`NEXT_PUBLIC_` |
 | Configuration | 19 | `pull_request_target` + PR checkout, shell injection through `${{ github.event… }}`, `write-all` tokens, printed secrets, `curl \| sh` in Dockerfiles, unpinned base images, root containers, credentials baked into layers, Supabase functions without JWT verification |
 | Dependencies | 6 | Known vulnerabilities and malicious-package advisories from OSV.dev, typosquats of popular npm and PyPI packages, install scripts that download and run code, Git/tarball sources, `*`/`latest` versions |
 
@@ -54,7 +54,7 @@ npm install -g @forge/cli          # Forge CLI 16.x
 forge login                        # email + Atlassian API token from id.atlassian.com/manage-profile/security/api-tokens
 
 npm install
-npm run check                      # TypeScript typecheck and the test suite (81 tests; +1 live OSV.dev test with VIBESCAN_LIVE_OSV=1)
+npm run check                      # TypeScript typecheck and the test suite (91 tests; +1 live OSV.dev test with VIBESCAN_LIVE_OSV=1)
 forge lint                         # manifest and code checks against your Forge account
 
 forge site provision               # one-time: the Rovo-enabled Codegeist developer site
