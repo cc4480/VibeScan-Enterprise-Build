@@ -10,6 +10,7 @@
 import { repoFinding, type RepoFile, type RepoRef } from "./repoFinding";
 import { isCodePath, isEnvFilePath, type Rule } from "./repoCodePaths";
 import { MORE_RULES } from "./repoCodeRules";
+import { RED_TEAM_RULES } from "./repoCheckRedTeam";
 import { isPlaceholderToken } from "./secretPlaceholders";
 import type { ScanVulnerability } from "./scanner";
 
@@ -109,6 +110,7 @@ export const CODE_RULES: Rule[] = [
     solution: "Call the provider from a server route that holds the key, checks the user is signed in and rate-limits requests.",
   },
   ...MORE_RULES,
+  ...RED_TEAM_RULES,
 ];
 
 export function codePatternFindings(files: RepoFile[], ref: RepoRef): ScanVulnerability[] {

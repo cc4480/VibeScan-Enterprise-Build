@@ -10,12 +10,12 @@ import { isPlaceholderToken, looksLikeReference } from "./secretPlaceholders";
 import { isCodePath, isEnvFilePath, type Rule } from "./repoCodePaths";
 import { isPublicByDesignName, isPublicByDesignValue } from "./publicKeys";
 
-const REQ = String.raw`(?:req|request)\.(?:body|query|params)`;
+export const REQ = String.raw`(?:req|request)\.(?:body|query|params)`;
 const ENV_NAME = /^[A-Z][A-Z0-9_]{3,}$/;
 
 const MARKS = { comment: /^\s*(?:\/\/|\/\*|\*|#)/ };
 /** The first match that is code, not a line of a comment or documentation. */
-function firstInCode(text: string, re: RegExp): RegExpExecArray | null {
+export function firstInCode(text: string, re: RegExp): RegExpExecArray | null {
   const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
   for (const m of text.matchAll(g)) {
     const lineStart = text.lastIndexOf("\n", m.index! - 1) + 1;
