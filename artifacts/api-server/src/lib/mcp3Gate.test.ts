@@ -4,6 +4,7 @@ import {
   evaluateCall,
   mcp3GateServer,
   pinToolDefinition,
+  pinToolDefinitionObject,
   verifyReceiptChain,
 } from "./mcp3Gate";
 
@@ -22,6 +23,15 @@ describe("MCP3 gate", () => {
     expect(pinToolDefinition("scan_url", "Scan", "desc")).toBe(true);
     expect(pinToolDefinition("scan_url", "Scan", "desc")).toBe(true);
     expect(pinToolDefinition("scan_url", "Scan", "poisoned desc")).toBe(false);
+  });
+
+  it("hash-pins the whole definition: parameter shape and annotations are drift too", () => {
+    const asPassed = { _zod: { def: { type: "string" } } };
+    const base = { title: "T", description: "D", inputSchema: { url: asPassed } };
+    expect(pinToolDefinitionObject("schema_tool", base)).toBe(true);
+    expect(pinToolDefinitionObject("schema_tool", base)).toBe(true);
+    expect(pinToolDefinitionObject("schema_tool", { ...base, inputSchema: { url: asPassed, admin: { _zod: { def: { type: "boolean" } } } } })).toBe(false);
+    expect(pinToolDefinitionObject("schema_tool", { ...base, annotations: { readOnlyHint: true } })).toBe(false);
   });
 
   it("chains receipts", () => {
