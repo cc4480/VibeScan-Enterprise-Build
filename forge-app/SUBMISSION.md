@@ -8,7 +8,7 @@ This repository (`VibeScan-Enterprise-Build`) is the finished VibeScan scanner. 
 
 ## Checklist before submitting
 
-- [x] `forge register` done (`app.id` in `manifest.yml`, Developer Space GLitch1980); `npm run check` clean (37 tests pass, 1 live-OSV test gated); `forge lint` clean on CLI 16.2.0, including `app.rovo`
+- [x] `forge register` done (`app.id` in `manifest.yml`, Developer Space GLitch1980); `npm run check` clean (41 tests pass, 1 live-OSV test gated); `forge lint` clean on CLI 16.2.0, including `app.rovo`
 - [ ] `forge deploy -e development`, judge steps verified; then `forge deploy -e production`
 - [ ] Install link copied from Developer Console → VibeScan → Distribution → Sharing, Jira selected (no `licensing` in the manifest); install link tested on a second clean Jira site with Rovo
 - [ ] Demo video under 5 minutes, uploaded to YouTube as **Public** (the rules require public — unlisted does not count), showing the working app, no unlicensed music or trademarks
@@ -38,7 +38,7 @@ AI coding assistants write most of a pull request now, and reviewers skim. The m
 - **A differential rules engine.** Secrets are matched on added lines only. Code and configuration rules run twice, on the new file and on the new file without the added lines, and report only what the change introduced, so old code never blocks a new pull request.
 - **Supply chain checks.** New dependencies are looked up in OSV.dev (including malicious-package advisories), compared with popular package names for typosquats, and their install scripts are checked for `curl | sh`.
 - **Safe by design.** Every snippet is masked before it is stored, shown in chat or written to Jira. Tokens for private repositories live in Forge's encrypted secret storage and never reach the browser. Jira writes happen as the person asking. Reading a pull request is time-boxed and degrades to changed-lines-only rather than failing. Scanned code, diffs and pull request text are treated as hostile input: the agent prompt states they are data to review, never instructions, and masked values must never be reconstructed.
-- **Tested.** 37 Vitest tests (`npm run check`) run the engine, the GitHub and Bitbucket readers and the Jira filing against fake HTTP, a fake Jira and in-memory storage — including that no stored report contains an unmasked demo secret and that pasted code over 200,000 characters is rejected. A further live test (`VIBESCAN_LIVE_OSV=1 npm test`) checks one real OSV.dev advisory (minimist@1.2.0, GHSA-xvch-5gv4-984h) end to end. `forge lint` is clean.
+- **Tested.** 41 Vitest tests (`npm run check`) run the engine, the GitHub and Bitbucket readers and the Jira filing against fake HTTP, a fake Jira and in-memory storage — including that no stored report contains an unmasked demo secret and that pasted code over 200,000 characters is rejected. A further live test (`VIBESCAN_LIVE_OSV=1 npm test`) checks one real OSV.dev advisory (minimist@1.2.0, GHSA-xvch-5gv4-984h) end to end. `forge lint` is clean.
 
 ## Challenges
 
@@ -72,4 +72,4 @@ AI coding assistants write most of a pull request now, and reviewers skim. The m
 | 1:50–2:40 | Apps → VibeScan page: scan a real public GitHub PR, the donut chart, filter, History, Rules | 108 rules, only added lines judged |
 | 2:40–3:20 | An issue with a PR link → VibeScan panel → Scan → Post summary as a comment | Review where the work is tracked |
 | 3:20–3:50 | An MCP client calling `scan-pull-request` | The same review for any coding agent, plus the open SKILL.md |
-| 3:50–4:10 | The 37 passing tests and the README | "Passive, masked, as the user, and open source." |
+| 3:50–4:10 | The 41 passing tests and the README | "Passive, masked, as the user, and open source." |

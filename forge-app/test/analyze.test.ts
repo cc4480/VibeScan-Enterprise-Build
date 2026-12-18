@@ -78,6 +78,24 @@ describe("code and configuration rules", () => {
     expect(f?.line).toBe(3);
   });
 
+  it("passes a clean pull_request workflow with a pinned checkout (no false positive)", async () => {
+    const wf = [
+      "name: CI",
+      "on:",
+      "  pull_request:",
+      "jobs:",
+      "  build:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d2759731694514839",
+      "      - run: npm ci",
+      "      - run: npm test",
+    ];
+    const r = await scanChange([wholeFileAsChange(".github/workflows/ci.yml", wf.join("\n"))], target);
+    expect(r.findings.filter((f) => f.path === ".github/workflows/ci.yml")).toEqual([]);
+    expect(r.verdict).toBe("pass");
+  });
+
   it("passes a clean change", async () => {
     const r = await scanChange(parseUnifiedDiff(addFileDiff("src/sum.ts", ["export const sum = (a: number, b: number) => a + b;"])), target);
     expect(r.verdict).toBe("pass");

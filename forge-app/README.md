@@ -54,7 +54,7 @@ npm install -g @forge/cli          # Forge CLI 16.x
 forge login                        # email + Atlassian API token from id.atlassian.com/manage-profile/security/api-tokens
 
 npm install
-npm run check                      # TypeScript typecheck and the test suite (37 tests; +1 live OSV.dev test with VIBESCAN_LIVE_OSV=1)
+npm run check                      # TypeScript typecheck and the test suite (41 tests; +1 live OSV.dev test with VIBESCAN_LIVE_OSV=1)
 forge lint                         # manifest and code checks against your Forge account
 
 forge site provision               # one-time: the Rovo-enabled Codegeist developer site
