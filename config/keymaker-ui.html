@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key maker</title>
+<style>
+  :root { --bg:#0b0e14; --card:#121722; --line:#243044; --text:#e6edf7; --dim:#8b98ab; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:760px; margin:2rem auto; padding:1rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:1rem 1.1rem; margin-bottom:1rem; }
+  h1 { font-size:1.35rem; margin:0 0 .2rem; }
+  h2 { font-size:1rem; margin:0 0 .6rem; }
+  p.lede { color:var(--dim); margin:0 0 .8rem; }
+  .row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+  select, input, button { font:inherit; color:var(--text); background:#0e1420; border:1px solid var(--line); border-radius:8px; padding:.45rem .6rem; }
+  select:focus, input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button { cursor:pointer; border-color:#2b3a52; background:#172033; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:linear-gradient(180deg,#0e7490,#155e75); border-color:#0e7490; font-weight:600; }
+  .status { color:var(--dim); min-height:1.2em; margin:.5rem 0 0; }
+  .status.ok { color:var(--ok); } .status.bad { color:var(--bad); }
+  pre.output { background:#0a0f18; border:1px solid var(--line); border-radius:8px; padding:.7rem; overflow:auto; max-height:260px; margin:.5rem 0 0; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; word-break:break-word; }
+  details { margin-top:.7rem; } summary { cursor:pointer; color:var(--dim); }
+  ul.recent { list-style:none; margin:.4rem 0 0; padding:0; max-height:180px; overflow:auto; }
+  ul.recent li { border-bottom:1px dashed var(--line); padding:.3rem 0; font-size:12px; color:var(--dim); }
+  footer { color:var(--dim); font-size:12px; text-align:center; margin:1.5rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <header class="card">
+    <h1>Key maker</h1>
+    <p class="lede">Tell it what you need. It plans the steps and makes the key. 100 methods, 6 groups.</p>
+  </header>
+
+  <section class="card">
+    <h2>What do you need?</h2>
+    <div class="row">
+      <input id="km-request" type="text" placeholder="e.g. make a uuid api key for my .env file" style="flex:1;min-width:220px">
+      <button type="button" id="km-plan">Plan</button>
+      <button type="button" id="km-do" class="primary">Make it</button>
+      <label title="Let the local model read your request and choose the steps. Falls back to the built-in planner if no model answers." style="display:flex;align-items:center;gap:.35rem;color:#8b98ab;font-size:12px"><input type="checkbox" id="km-ai"> AI interpretation</label>
+    </div>
+    <div class="row" style="margin-top:.5rem">
+      <input id="km-name" type="text" placeholder="NAME (env var)" style="width:170px">
+      <input id="km-file" type="text" placeholder="target file (inside workspace)" style="flex:1;min-width:200px">
+      <button type="button" id="km-copy">Copy key</button>
+    </div>
+    <p id="km-workspace" class="status"></p>
+    <p id="km-status" class="status"></p>
+    <pre id="km-output" class="output">No key yet.</pre>
+
+    <details>
+      <summary>Advanced: pick a method by hand</summary>
+      <div class="row" style="margin-top:.5rem">
+        <select id="km-group" aria-label="method group" style="min-width:140px"></select>
+        <select id="km-method" aria-label="method" style="flex:1;min-width:220px"></select>
+      </div>
+      <div class="row" style="margin-top:.5rem">
+        <input id="km-prefix" type="text" placeholder="prefix (sk)" style="width:100px">
+        <input id="km-key" type="text" placeholder="existing key (validate / rotate)" style="flex:1">
+        <button type="button" id="km-apply">Apply method</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>This session</h2>
+    <ul id="km-recent" class="recent"><li>nothing yet</li></ul>
+  </section>
+
+  <footer>Same-origin API only. Keys are written only inside the workspace.</footer>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let methods = [];
+let lastKey = null;
+let recent = [];
+
+async function api(p, opts) {
+  const r = await fetch(p, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const t = await r.text();
+  let d = null;
+  try { d = t ? JSON.parse(t) : null; } catch { d = { output: t }; }
+  if (!r.ok) { const e = new Error('HTTP ' + r.status + ': ' + ((d && (d.error || d.message)) || r.statusText)); e.data = d; throw e; }
+  return d || {};
+}
+const postJson = (p, b) => api(p, { method: 'POST', body: JSON.stringify(b) });
+
+function setStatus(text, kind) {
+  const el = $('km-status');
+  el.textContent = text;
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function renderMethods() {
+  const g = $('km-group').value;
+  const sel = $('km-method');
+  sel.innerHTML = '';
+  methods.filter((m) => !g || m.group === g).forEach((m) => {
+    const o = document.createElement('option');
+    o.value = m.name;
+    o.textContent = '#' + m.id + ' ' + m.group + ' / ' + m.name;
+    sel.appendChild(o);
+  });
+}
+
+async function load() {
+  try {
+    const d = await api('/api/keymaker');
+    methods = d.methods || [];
+    const g = $('km-group');
+    g.innerHTML = '';
+    const all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'all groups (' + methods.length + ')';
+    g.appendChild(all);
+    (d.groups || []).forEach((x) => {
+      const o = document.createElement('option');
+      o.value = x;
+      o.textContent = x + ' (' + methods.filter((m) => m.group === x).length + ')';
+      g.appendChild(o);
+    });
+    g.value = '';
+    $('km-workspace').textContent = 'workspace: ' + (d.workspace || '');
+    renderMethods();
+  } catch (e) {
+    setStatus('could not load methods: ' + e.message, 'bad');
+  }
+}
+
+function ctx() {
+  const c = {};
+  const n = $('km-name').value.trim();
+  const p = $('km-prefix').value.trim();
+  const f = $('km-file').value.trim();
+  const k = $('km-key').value.trim();
+  if (n) c.name = n;
+  if (p) c.prefix = p;
+  if (f) c.file = f;
+  if (k) c.key = k;
+  return c;
+}
+
+function pushRecent(line) {
+  recent.unshift(line);
+  recent = recent.slice(0, 12);
+  const ul = $('km-recent');
+  ul.innerHTML = '';
+  recent.forEach((x) => { const li = document.createElement('li'); li.textContent = x; ul.appendChild(li); });
+}
+
+async function plan() {
+  const request = $('km-request').value.trim();
+  if (!request) { setStatus('tell it what you need first', 'bad'); return; }
+  setStatus('planning…');
+  try {
+    const ai = $('km-ai').checked ? 'ai-' : '';
+    setStatus(ai ? 'asking the model…' : 'planning…');
+    const d = await postJson('/api/keymaker', { action: ai + 'plan', request, ctx: ctx() });
+    $('km-output').textContent = JSON.stringify(d, null, 2);
+    setStatus('plan: ' + d.total + ' steps' + (d.planner === 'model' ? ' (model)' : d.fallbackReason ? ' (built-in planner: ' + d.fallbackReason + ')' : ''), 'ok');
+  } catch (e) {
+    setStatus(e.message, 'bad');
+    $('km-output').textContent = String(e);
+  }
+}
+
+async function doIt() {
+  const request = $('km-request').value.trim();
+  if (!request) { setStatus('tell it what you need first', 'bad'); return; }
+  setStatus($('km-ai').checked ? 'asking the model…' : 'making it…');
+  try {
+    const d = await postJson('/api/keymaker', { action: ($('km-ai').checked ? 'ai-' : '') + 'request', request, ctx: ctx() });
+    $('km-output').textContent = JSON.stringify(d, null, 2);
+    lastKey = d.key || null;
+    const failed = d.steps && d.steps.find((s) => !s.ok);
+    setStatus(d.ok ? 'done: ' + (d.key ? 'key made' : 'no key') + ' (' + d.steps.length + ' steps)' : 'stopped: ' + (failed ? failed.method : 'failed'), d.ok ? 'ok' : 'bad');
+    pushRecent(new Date().toLocaleTimeString() + ' ' + request.slice(0, 40) + ' -> ' + (d.ok ? 'ok' : 'fail'));
+  } catch (e) {
+    setStatus(e.message, 'bad');
+    $('km-output').textContent = String(e);
+  }
+}
+
+async function apply() {
+  setStatus('running method…');
+  try {
+    const d = await postJson('/api/keymaker', { method: $('km-method').value, ctx: ctx() });
+    $('km-output').textContent = JSON.stringify(d, null, 2);
+    const r = d.result || {};
+    setStatus(r.ok ? 'method ok' : 'method failed: ' + (r.reason || ''), r.ok ? 'ok' : 'bad');
+    if (r.key) lastKey = r.key;
+    pushRecent(new Date().toLocaleTimeString() + ' ' + (d.method || '') + ' ' + (r.ok ? 'ok' : 'fail'));
+  } catch (e) {
+    setStatus(e.message, 'bad');
+    $('km-output').textContent = String(e);
+  }
+}
+
+async function copy() {
+  if (!lastKey) { setStatus('no key to copy yet', 'bad'); return; }
+  try { await navigator.clipboard.writeText(lastKey); setStatus('key copied to clipboard', 'ok'); }
+  catch (e) { setStatus('copy failed: ' + e.message, 'bad'); }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  load();
+  $('km-plan').addEventListener('click', plan);
+  $('km-do').addEventListener('click', doIt);
+  $('km-group').addEventListener('change', renderMethods);
+  $('km-apply').addEventListener('click', apply);
+  $('km-copy').addEventListener('click', copy);
+  $('km-request').addEventListener('keydown', (e) => { if (e.key === 'Enter') doIt(); });
+});
+</script>
+</body>
+</html>
